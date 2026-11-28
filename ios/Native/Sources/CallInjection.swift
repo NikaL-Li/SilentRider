@@ -3,6 +3,41 @@ import Accessibility
 import Combine
 import SwiftUI
 
+enum CallInjectionState: String {
+    case ready, waiting, off, systemDisabled, denied, undetermined, failed
+    var title: String {
+        switch self {
+        case .ready: "通话注入已开启"
+        case .waiting: "注入已开启 · 等待通话"
+        case .off: "通话注入未开启"
+        case .systemDisabled: "通话注入需系统设置"
+        case .denied: "通话注入未授权"
+        case .undetermined: "通话注入待授权"
+        case .failed: "通话注入开启失败"
+        }
+    }
+    var detail: String {
+        switch self {
+        case .ready: "系统已允许将播报音频加入当前通话。此状态不代表对方已经听到；系统通话静音时，注入也会静音。"
+        case .waiting: "已开启播报注入，目前没有可用通话。接通支持的电话后，状态会自动更新。"
+        case .off: "开启后，App 可以把播报音频加入支持的通话。尚未开启时，请勿以为对方能听到本机播报。"
+        case .systemDisabled: "请到系统设置开启「通话中添加音频」，再返回这里开启注入。"
+        case .denied: "请在系统设置中允许本 App 向通话添加音频，再返回这里开启。"
+        case .undetermined: "先允许 App 向通话添加音频，再开启注入。"
+        case .failed: "系统未能开启通话注入。请检查设置或重试；当前不会显示为已开启。"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .ready: "phone.badge.waveform"
+        case .waiting: "clock"
+        case .off: "phone"
+        default: "exclamationmark.circle"
+        }
+    }
+    var needsSettings: Bool { self == .denied || self == .systemDisabled }
+}
+
 @MainActor
 final class CallInjectionManager: NSObject, ObservableObject {
     @Published var permission: AVAudioApplication.MicrophoneInjectionPermission = .undetermined
@@ -39,6 +74,24 @@ final class CallInjectionManager: NSObject, ObservableObject {
     private var mediaResetObserver: NSObjectProtocol?
 
     private let autoInjectionKey = "ylct.autoInjection"
+    private var injectionFailed = false
+
+    var injectionState: CallInjectionState {
+        #if DEBUG && targetEnvironment(simulator)
+        if let index = CommandLine.arguments.firstIndex(of: "--test-call-status"), CommandLine.arguments.indices.contains(index + 1),
+           let state = CallInjectionState(rawValue: CommandLine.arguments[index + 1]) { return state }
+        #endif
+        switch permission {
+        case .serviceDisabled: return .systemDisabled
+        case .denied: return .denied
+        case .undetermined: return .undetermined
+        case .granted: break
+        @unknown default: return .undetermined
+        }
+        if injectionFailed { return .failed }
+        guard injectionEnabled else { return .off }
+        return callActive ? .ready : .waiting
+    }
 
     override init() {
         autoInjection = UserDefaults.standard.object(forKey: autoInjectionKey) as? Bool ?? true
@@ -86,6 +139,8 @@ final class CallInjectionManager: NSObject, ObservableObject {
             let available = note.userInfo?[AVAudioSessionMicrophoneInjectionIsAvailableKey] as? Bool ?? false
             Task { @MainActor in
                 self?.callActive = available
+                self?.permission = AVAudioApplication.shared.microphoneInjectionPermission
+                if self?.permission != .granted { self?.injectionEnabled = false }
                 if available, self?.injectionEnabled == true {
                     self?.applyInjectionMode()
                 }
@@ -100,6 +155,7 @@ final class CallInjectionManager: NSObject, ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor in
                 if self?.injectionEnabled == true { self?.applyInjectionMode() }
+                self?.refreshStatus()
             }
         }
 
@@ -130,6 +186,7 @@ final class CallInjectionManager: NSObject, ObservableObject {
     func disableInjection() {
         try? AVAudioSession.sharedInstance().setPreferredMicrophoneInjectionMode(.none)
         injectionEnabled = false
+        injectionFailed = false
         refreshStatus()
     }
 
@@ -333,25 +390,17 @@ final class CallInjectionManager: NSObject, ObservableObject {
         do {
             try AVAudioSession.sharedInstance().setPreferredMicrophoneInjectionMode(.spokenAudio)
             injectionEnabled = true
+            injectionFailed = false
             print("[YLCT] injection mode enabled")
         } catch {
             injectionEnabled = false
+            injectionFailed = true
             print("[YLCT] injection mode failed: \(error.localizedDescription)")
         }
     }
 
     private func refreshStatus() {
-        if permission == .serviceDisabled {
-            statusText = "系统未开启「通话中添加音频」"
-        } else if permission == .denied {
-            statusText = "未授权麦克风注入"
-        } else if permission == .undetermined {
-            statusText = "等待授权麦克风注入"
-        } else if callActive {
-            statusText = injectionEnabled ? "通话中 · 语音注入已开启" : "通话中 · 可开启语音注入"
-        } else {
-            statusText = injectionEnabled ? "注入已开启（等待通话）" : "未在通话中"
-        }
+        statusText = injectionState.title
     }
 }
 

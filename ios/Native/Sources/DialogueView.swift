@@ -5,7 +5,9 @@ struct DialogueView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showSign = false
+    @State private var showCallDetails = false
     @State private var showCustomPhrases = false
+    @State private var showPhraseOrder = false
     private var manualText: String {
         get { app.quickSpeechDraft }
         nonmutating set { app.quickSpeechDraft = newValue }
@@ -18,10 +20,7 @@ struct DialogueView: View {
     @FocusState private var editing: Bool
 
     private var suggestions: [String] {
-        app.dialogueEntry == .pickup ? ["我是听障骑手，请用文字沟通"] : [
-            "餐放门口了，麻烦您取一下", "我在小区门口，马上到", "我拍张照给您确认",
-            "电梯需要刷卡，能帮我按一下吗", "放门口鞋柜上了，谢谢", "我是听障骑手，请用文字沟通"
-        ]
+        app.dialogueEntry == .pickup ? ["我是听障骑手，请用文字沟通"] : PhraseShortcut.phoneTexts
     }
     private var pickupSentence: String {
         var text = "您好，我来取餐。"
@@ -43,10 +42,10 @@ struct DialogueView: View {
                     FaceToFaceView()
                 }
                 else {
+                    callStatus.padding(.horizontal, 20).padding(.bottom, 4)
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: 18) {
                             contextCard
-                            if app.dialogueEntry == .delivery { callStatus }
                             voicePicker
                             suggestionsCard
                             if !app.injection.lastSpoken.isEmpty { lastSpoken }
@@ -59,7 +58,6 @@ struct DialogueView: View {
                                         Button("确认完成") { app.completeOrder(id: id) }
                                     }
                             }
-                            if app.dialogueEntry != .delivery { callStatus }
                         }.padding(20)
                     }.scrollDismissesKeyboard(.interactively).safeAreaInset(edge: .bottom) { composer }
                 }
@@ -75,7 +73,9 @@ struct DialogueView: View {
                     }
                     ToolbarItemGroup(placement: .keyboard) { if !listeningMode { Spacer(); Button("完成") { editing = false } } }
                 }
+                .sheet(isPresented: $showCallDetails) { CallInjectionDetails().environmentObject(app).presentationDetents([.height(340), .medium]) }
                 .sheet(isPresented: $showCustomPhrases) { CustomPhrasesView().environmentObject(app) }
+                .sheet(isPresented: $showPhraseOrder) { PhraseOrderView(library: app.customPhrases) }
                 .fullScreenCover(isPresented: $showSign, onDismiss: { app.conversation.setVisible(listeningMode) }) {
                     SignView(showPickupCode: app.dialogueEntry == .pickup).environmentObject(app)
                 }
@@ -111,34 +111,27 @@ struct DialogueView: View {
             HStack {
                 Text("点一句，帮你说").font(.headline).foregroundStyle(Color.ylctText)
                 Spacer()
+                Button("排序") { app.conversation.stopAll(); showPhraseOrder = true }
+                    .font(.subheadline.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
+                    .accessibilityIdentifier("phrases.sort-direct")
+                    .accessibilityHint("一起调整系统预设和自定义语音的顺序")
                 Button { app.conversation.stopAll(); showCustomPhrases = true } label: {
-                    Label("我的常用语", systemImage: "plus.circle").font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                    Text("管理").font(.subheadline.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
                 }.accessibilityIdentifier("phrases.manage")
+                    .accessibilityLabel("管理常用语")
             }
-            if !app.customPhrases.phrases.isEmpty {
-                Text("我的常用语 · 离线播放").font(.caption).foregroundStyle(Color.ylctMint)
-                ForEach(app.customPhrases.phrases) { phrase in
-                    Button { app.speak(phrase.text) } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "speaker.wave.2.fill").foregroundStyle(Color.ylctBlue)
-                            Text(phrase.text).foregroundStyle(Color.ylctText).multilineTextAlignment(.leading)
-                            Spacer(minLength: 0)
-                        }.font(.body.weight(.medium)).padding(16).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
-                            .background(Color.ylctBlue.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
-                    }.buttonStyle(PressStyle()).disabled(!app.customPhrases.ready(phrase))
-                        .accessibilityLabel("播报我的常用语：\(phrase.text)")
-                }
-            }
-            ForEach(suggestions, id: \.self) { text in
-                Button { app.speak(text) } label: {
+            ForEach(app.customPhrases.shortcuts(including: suggestions)) { shortcut in
+                Button { app.speak(shortcut.text) } label: {
                     HStack(alignment: .center, spacing: 12) {
                         Image(systemName: "speaker.wave.2.fill").foregroundStyle(Color.ylctBlue).frame(width: 22)
-                        Text(text).font(.body.weight(.medium)).foregroundStyle(Color.ylctText).multilineTextAlignment(.leading)
+                        Text(shortcut.text).font(.body.weight(.medium)).foregroundStyle(Color.ylctText).multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
                     }.padding(16).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
-                        .background(Color.ylctSurface, in: RoundedRectangle(cornerRadius: 18))
+                        .background(shortcut.custom != nil ? Color.ylctBlue.opacity(0.07) : Color.ylctSurface, in: RoundedRectangle(cornerRadius: 18))
                         .overlay { RoundedRectangle(cornerRadius: 18).stroke(Color.ylctStroke, lineWidth: 0.7) }
-                }.buttonStyle(PressStyle()).accessibilityLabel("播报：\(text)").accessibilityHint("使用本机常用语音频")
+                }.buttonStyle(PressStyle()).disabled(shortcut.custom.map { !app.customPhrases.ready($0) } ?? false)
+                    .accessibilityLabel(shortcut.custom != nil ? "播报我的常用语：\(shortcut.text)" : "播报：\(shortcut.text)")
+                    .accessibilityIdentifier("phrases.quick.\(shortcut.id)").accessibilityHint("使用本机常用语音频")
             }
         }
     }
@@ -252,17 +245,53 @@ struct DialogueView: View {
         app.speak(text, usePreset: false)
     }
     private var callStatus: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Label("电话里也能替你说", systemImage: "phone.badge.waveform")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(Color.ylctText)
-                Spacer()
-                Button(app.injection.injectionEnabled ? "关闭" : "开启") { Task { await app.toggleInjection() } }
-                    .font(.subheadline.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
-            }
-            Text(app.injection.statusText).font(.caption).foregroundStyle(Color.ylctTextSecondary)
-            if app.injection.callActive { Text("通话期间请用文字播报；现场转写暂不可用。").font(.caption).foregroundStyle(Color.ylctTextSecondary) }
-        }.ylctCard(radius: 20, padding: 16)
+        let state = app.injection.injectionState
+        let color: Color = state == .ready ? .ylctMint : state == .waiting || state == .off ? .ylctTextSecondary : .ylctOrange
+        return Button { showCallDetails = true } label: {
+            HStack(spacing: 8) {
+                Image(systemName: state.symbol)
+                Text(state.title).lineLimit(1)
+                Spacer(minLength: 4)
+                Text(state.needsSettings ? "去设置" : "详情").font(.caption)
+                Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+            }.font(.caption.weight(.semibold)).foregroundStyle(color)
+                .padding(.horizontal, 12).frame(minHeight: 44)
+                .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        }.buttonStyle(.plain).accessibilityIdentifier("call.status")
+            .accessibilityLabel(state.title).accessibilityHint("查看通话注入状态和设置")
+    }
+}
+
+private struct CallInjectionDetails: View {
+    @EnvironmentObject private var app: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var changing = false
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 18) {
+                Label(app.injection.injectionState.title, systemImage: app.injection.injectionState.symbol)
+                    .font(.headline).foregroundStyle(Color.ylctText)
+                Text(app.injection.injectionState.detail).font(.subheadline).foregroundStyle(Color.ylctTextSecondary)
+                    .accessibilityIdentifier("call.status-detail")
+                if app.injection.statusText.hasPrefix("请手动打开") {
+                    Text(app.injection.statusText).font(.caption).foregroundStyle(Color.ylctOrange)
+                }
+                if app.injection.injectionState.needsSettings {
+                    PrimaryButton(title: "打开系统设置", systemImage: "gearshape") { app.injection.openAccessibilitySettings() }
+                } else {
+                    PrimaryButton(title: changing ? "处理中…" : app.injection.injectionEnabled ? "关闭通话注入" : "开启通话注入", systemImage: "phone.badge.waveform") {
+                        changing = true
+                        Task { await app.toggleInjection(); changing = false }
+                    }.disabled(changing).accessibilityIdentifier("call.toggle")
+                }
+                if app.injection.callActive {
+                    Text("通话期间请用文字播报；现场转写暂不可用。").font(.caption).foregroundStyle(Color.ylctTextSecondary)
+                }
+                Spacer(minLength: 0)
+            }.padding(20).frame(maxWidth: .infinity, alignment: .leading).background(YLCTBackground())
+                .navigationTitle("通话注入").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() }.accessibilityIdentifier("call.details-done") } }
+        }.tint(.ylctBlue)
     }
 }
 
@@ -286,7 +315,7 @@ private struct FaceToFaceView: View {
     private var draft: Binding<String> { Binding(get: { conversation.log.draft }, set: { conversation.log.draft = $0 }) }
     private var cleanDraft: String { conversation.log.draft.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var quickReplies: [String] {
-        var replies = ["请再说一遍，慢一点，谢谢。", "请稍等，我正在打字。", "好的，谢谢！"]
+        var replies = PhraseShortcut.faceTexts
         if app.dialogueEntry == .pickup, !app.pickup.code.isEmpty {
             let spokenCode = app.pickup.code.map(String.init).joined(separator: " ")
             replies.insert("您好，我来取餐，取餐码是 \(spokenCode)。", at: 0)
@@ -476,17 +505,12 @@ private struct FaceToFaceView: View {
                                 Label("我的常用语", systemImage: "plus.circle").font(.subheadline).padding(.horizontal, 12).frame(minHeight: 44)
                                     .background(Color.ylctBlue.opacity(0.08), in: Capsule())
                             }.accessibilityIdentifier("phrases.manage")
-                            ForEach(app.customPhrases.phrases) { phrase in
-                                Button { send(phrase.text) } label: {
-                                    Text(phrase.text).font(.subheadline).padding(.horizontal, 12).frame(minHeight: 44)
-                                        .background(Color.ylctBlue.opacity(0.08), in: Capsule())
-                                }.disabled(busy || app.injection.callActive || !app.customPhrases.ready(phrase))
-                            }
-                            ForEach(quickReplies, id: \.self) { text in
-                                Button { send(text) } label: {
-                                    Text(text).font(.subheadline).padding(.horizontal, 12).frame(minHeight: 44)
-                                        .background(Color.ylctSurfaceSoft, in: Capsule())
-                                }.disabled(busy || app.injection.callActive)
+                            ForEach(app.customPhrases.shortcuts(including: quickReplies)) { shortcut in
+                                Button { send(shortcut.text) } label: {
+                                    Text(shortcut.text).font(.subheadline).padding(.horizontal, 12).frame(minHeight: 44)
+                                        .background(shortcut.custom != nil ? Color.ylctBlue.opacity(0.08) : Color.ylctSurfaceSoft, in: Capsule())
+                                }.disabled(busy || app.injection.callActive || (shortcut.custom.map { !app.customPhrases.ready($0) } ?? false))
+                                    .accessibilityIdentifier("phrases.face.\(shortcut.id)")
                             }
                         }
                     }.padding(.top, 4)

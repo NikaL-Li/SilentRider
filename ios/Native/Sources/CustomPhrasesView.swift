@@ -8,6 +8,7 @@ struct CustomPhrasesView: View {
     @State private var deletingPhrase: CustomPhrase?
     @State private var confirmDelete = false
     @State private var previewed = false
+    @State private var showOrder = false
     private var library: CustomPhraseLibrary { app.customPhrases }
 
     var body: some View {
@@ -74,8 +75,15 @@ struct CustomPhrasesView: View {
                         .padding(16).background(.regularMaterial)
                 }
                 .navigationTitle("我的常用语").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarLeading) { Button("完成") { dismiss() }.accessibilityIdentifier("phrases.done") } }
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) { Button("完成") { dismiss() }.accessibilityIdentifier("phrases.done") }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button("全部排序") { app.conversation.stopAll(); showOrder = true }
+                            .disabled(library.loadError != nil).accessibilityIdentifier("phrases.sort")
+                    }
+                }
                 .sheet(isPresented: $showEditor) { CustomPhraseEditor(phrase: editingPhrase).environmentObject(app) }
+                .sheet(isPresented: $showOrder) { PhraseOrderView(library: library) }
                 .alert("删除这句常用语？", isPresented: $confirmDelete, presenting: deletingPhrase) { phrase in
                     Button("删除", role: .destructive) { app.injection.stopSpeaking(); library.delete(phrase) }
                     Button("取消", role: .cancel) {}
@@ -94,6 +102,45 @@ struct CustomPhrasesView: View {
                 .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46)
                 .background(Color.ylctBlue.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
         }.disabled(!library.ready(phrase)).buttonStyle(PressStyle())
+    }
+}
+
+struct PhraseOrderView: View {
+    @ObservedObject var library: CustomPhraseLibrary
+    @Environment(\.dismiss) private var dismiss
+    @State private var listRevision = 0
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("系统预设和自定义，一起排序").font(.headline).foregroundStyle(Color.ylctText)
+                    Text("拖动右侧把手，松手后自动保存。电话和面对面会按此顺序显示各自适用的话。")
+                        .font(.subheadline).foregroundStyle(Color.ylctTextSecondary)
+                    if let error = library.orderError {
+                        Text(error).font(.caption).foregroundStyle(Color.ylctDanger).accessibilityIdentifier("phrases.order-error")
+                        Button("重新读取") { library.reload(); listRevision += 1 }.frame(minHeight: 44)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading).padding(20)
+                List {
+                    ForEach(library.sortableShortcuts) { shortcut in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(shortcut.text).font(.body).foregroundStyle(Color.ylctText).lineLimit(2)
+                            Text(shortcut.custom != nil ? "我的常用语" : PhraseShortcut.faceTexts.contains(shortcut.text) ? "系统 · 面对面" : "系统 · 电话 / 快捷播报")
+                                .font(.caption).foregroundStyle(Color.ylctTextSecondary)
+                        }.padding(.vertical, 4).accessibilityElement(children: .combine)
+                            .accessibilityIdentifier("phrases.order.\(shortcut.id)")
+                    }.onMove { offsets, destination in
+                        var ids = library.sortableShortcuts.map(\.id)
+                        ids.move(fromOffsets: offsets, toOffset: destination)
+                        if !library.reorder(ids) { listRevision += 1 }
+                    }
+                }.listStyle(.insetGrouped).scrollContentBackground(.hidden)
+                    .environment(\.editMode, .constant(.active)).id(listRevision)
+            }.background(YLCTBackground())
+                .navigationTitle("常用语排序").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("完成") { dismiss() }.accessibilityIdentifier("phrases.sort-done") } }
+        }.tint(.ylctBlue)
     }
 }
 
