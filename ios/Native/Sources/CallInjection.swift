@@ -58,6 +58,7 @@ final class CallInjectionManager: NSObject, ObservableObject {
     private let synthesizer = AVSpeechSynthesizer()
     private var audioPlayer: AVAudioPlayer?
     private var presetPlayer: AVAudioPlayer?
+    let playbackClock = PlaybackProgressClock()
 
     private static let presetFiles: [String: String] = [
         "餐放门口了，麻烦您取一下": "preset_door",
@@ -201,13 +202,14 @@ final class CallInjectionManager: NSObject, ObservableObject {
         UserDefaults.standard.set(voiceGender, forKey: "ylct.voiceGender")
     }
 
-    func speak(_ text: String, usePreset: Bool = true, preferLocal: Bool = false, voiceOverride: String? = nil, attemptID: UUID = UUID()) {
+    func speak(_ text: String, usePreset: Bool = true, preferLocal: Bool = false, voiceOverride: String? = nil, attemptID: UUID = UUID(), sourceID: String? = nil) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
         stopSpeaking()
         speechGeneration += 1
         let generation = speechGeneration
-        playback = PlaybackSnapshot(id: attemptID, phase: .preparing)
+        lastSpoken = clean
+        playback = PlaybackSnapshot(id: attemptID, phase: .preparing, sourceID: sourceID)
         do {
             let session = AVAudioSession.sharedInstance()
             if !callActive { try session.setCategory(.playback, mode: .spokenAudio, options: []) }
@@ -275,7 +277,7 @@ final class CallInjectionManager: NSObject, ObservableObject {
             player.volume = 1; player.delegate = self
             player.prepareToPlay(); presetPlayer = player
             guard player.play() else { throw CustomPhraseError.invalidAudio }
-            playback.phase = .playing
+            beginProgressTracking(player: player)
             voiceStatus = "本机常用语 · \(gender == "male" ? "苏打" : "冰糖")"
         } catch {
             presetPlayer = nil; playback.phase = .failed
@@ -297,7 +299,7 @@ final class CallInjectionManager: NSObject, ObservableObject {
             player.prepareToPlay()
             presetPlayer = player
             guard player.play() else { presetPlayer = nil; return false }
-            playback.phase = .playing
+            beginProgressTracking(player: player)
             voiceStatus = "静态 · \(voiceName)"
             print("[YLCT] playing static preset", base, suffix)
             return true
@@ -317,7 +319,7 @@ final class CallInjectionManager: NSObject, ObservableObject {
             player.prepareToPlay()
             audioPlayer = player
             guard player.play() else { audioPlayer = nil; speakLocal(text, generation: generation); return }
-            playback.phase = .playing
+            beginProgressTracking(player: player)
             voiceStatus = "云端 · \(voiceName)"
             print("[YLCT] playing MiMo cloud audio")
         } catch {
@@ -340,6 +342,7 @@ final class CallInjectionManager: NSObject, ObservableObject {
     }
 
     func stopSpeaking() {
+        let stopped = playback.phase.isBusy ? playbackClock.finish(.stopped, fallback: playback) : nil
         speechGeneration += 1
         ttsTask?.cancel()
         ttsTask = nil
@@ -349,7 +352,26 @@ final class CallInjectionManager: NSObject, ObservableObject {
         presetPlayer = nil
         currentUtterance = nil
         synthesizer.stopSpeaking(at: .immediate)
-        if playback.phase.isBusy { playback.phase = .stopped }
+        if let stopped { playback = stopped }
+    }
+
+    private func beginProgressTracking(player: AVAudioPlayer? = nil) {
+        var snapshot = playback
+        snapshot.phase = .playing
+        snapshot.elapsed = player?.currentTime ?? 0
+        snapshot.duration = player?.duration
+        snapshot.spokenFraction = player == nil ? 0 : nil
+        if let player {
+            playbackClock.start(snapshot, audioPosition: { [weak player] in player?.currentTime ?? 0 })
+        } else {
+            playbackClock.start(snapshot)
+        }
+        // Only lifecycle changes reach AppState and conversation history.
+        playback = snapshot
+    }
+
+    private func finishProgress(success: Bool) {
+        playback = playbackClock.finish(success ? .completed : .failed, fallback: playback)
     }
 
     func refreshOutputNotice() {
@@ -362,9 +384,9 @@ final class CallInjectionManager: NSObject, ObservableObject {
 
     private func finishPlayer(_ player: AVAudioPlayer, success: Bool) {
         guard player === audioPlayer || player === presetPlayer else { return }
+        finishProgress(success: success)
         audioPlayer = nil
         presetPlayer = nil
-        playback.phase = success ? .completed : .failed
     }
 
     func openAccessibilitySettings() {
@@ -408,21 +430,31 @@ extension CallInjectionManager: AVSpeechSynthesizerDelegate {
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
         Task { @MainActor in
             guard self.currentUtterance === utterance, self.playback.phase.isBusy else { return }
-            self.playback.phase = .playing
+            self.beginProgressTracking()
+        }
+    }
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, willSpeakRangeOfSpeechString characterRange: NSRange, utterance: AVSpeechUtterance) {
+        Task { @MainActor in
+            guard self.currentUtterance === utterance, self.playback.phase == .playing else { return }
+            let length = (utterance.speechString as NSString).length
+            guard length > 0, characterRange.location != NSNotFound else { return }
+            // The callback announces the next word; count only text before it.
+            self.playbackClock.updateSpokenFraction(Double(characterRange.location) / Double(length))
         }
     }
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
         Task { @MainActor in
             guard self.currentUtterance === utterance else { return }
+            self.finishProgress(success: true)
             self.currentUtterance = nil
-            self.playback.phase = .completed
         }
     }
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
         Task { @MainActor in
             guard self.currentUtterance === utterance else { return }
+            let stopped = self.playbackClock.finish(.stopped, fallback: self.playback)
             self.currentUtterance = nil
-            self.playback.phase = .stopped
+            self.playback = stopped
         }
     }
 }

@@ -121,17 +121,24 @@ struct DialogueView: View {
                     .accessibilityLabel("管理常用语")
             }
             ForEach(app.customPhrases.shortcuts(including: suggestions)) { shortcut in
-                Button { app.speak(shortcut.text) } label: {
+                let sourceID = "quick.\(shortcut.id)"
+                let snapshot = app.injection.playback.sourceID == sourceID ? app.injection.playback : nil
+                Button {
+                    if snapshot?.phase.isBusy == true { app.injection.stopSpeaking() }
+                    else { app.speak(shortcut.text, sourceID: sourceID) }
+                } label: {
                     HStack(alignment: .center, spacing: 12) {
-                        Image(systemName: "speaker.wave.2.fill").foregroundStyle(Color.ylctBlue).frame(width: 22)
+                        Image(systemName: snapshot?.phase.isBusy == true ? "stop.fill" : "speaker.wave.2.fill").foregroundStyle(Color.ylctBlue).frame(width: 22)
                         Text(shortcut.text).font(.body.weight(.medium)).foregroundStyle(Color.ylctText).multilineTextAlignment(.leading)
                         Spacer(minLength: 0)
                     }.padding(16).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                        .playbackFill(snapshot, radius: 18)
                         .background(shortcut.custom != nil ? Color.ylctBlue.opacity(0.07) : Color.ylctSurface, in: RoundedRectangle(cornerRadius: 18))
                         .overlay { RoundedRectangle(cornerRadius: 18).stroke(Color.ylctStroke, lineWidth: 0.7) }
                 }.buttonStyle(PressStyle()).disabled(shortcut.custom.map { !app.customPhrases.ready($0) } ?? false)
                     .accessibilityLabel(shortcut.custom != nil ? "播报我的常用语：\(shortcut.text)" : "播报：\(shortcut.text)")
-                    .accessibilityIdentifier("phrases.quick.\(shortcut.id)").accessibilityHint("使用本机常用语音频")
+                    .playbackAccessibilityValue(snapshot)
+                    .accessibilityIdentifier("phrases.quick.\(shortcut.id)").accessibilityHint(snapshot?.phase.isBusy == true ? "再次点按停止播报" : "使用本机常用语音频")
             }
         }
     }
@@ -144,9 +151,17 @@ struct DialogueView: View {
                     Text(app.pickup.code).font(.system(.largeTitle, design: .rounded, weight: .bold)).foregroundStyle(Color.ylctText).textSelection(.enabled)
                 }
                 if !app.pickup.phone.isEmpty { Text("手机尾号 \(app.pickup.phone.suffix(4))").font(.subheadline).foregroundStyle(Color.ylctTextSecondary) }
-                Button { app.speak(pickupSentence, usePreset: false) } label: {
-                    Label("播报取餐信息 · 需联网", systemImage: "speaker.wave.2").font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                let snapshot = app.injection.playback.sourceID == "pickup" ? app.injection.playback : nil
+                Button {
+                    if snapshot?.phase.isBusy == true { app.injection.stopSpeaking() }
+                    else { app.speak(pickupSentence, usePreset: false, sourceID: "pickup") }
+                } label: {
+                    Label("播报取餐信息 · 需联网", systemImage: snapshot?.phase.isBusy == true ? "stop.fill" : "speaker.wave.2")
+                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .padding(10).playbackFill(snapshot, radius: 12)
                 }.foregroundStyle(Color.ylctBlue)
+                    .accessibilityIdentifier("pickup.speak")
+                    .playbackAccessibilityValue(snapshot)
             }.frame(maxWidth: .infinity, alignment: .leading).ylctCard()
         } else if app.dialogueEntry == .delivery {
             deliveryDetails.ylctCard(padding: 16)
@@ -207,9 +222,8 @@ struct DialogueView: View {
     private var lastSpoken: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label(app.injection.playback.phase.label, systemImage: "waveform").font(.caption.weight(.semibold)).foregroundStyle(Color.ylctTextSecondary)
+                Label("这次播报", systemImage: "waveform").font(.caption.weight(.semibold)).foregroundStyle(Color.ylctTextSecondary)
                 Spacer()
-                Button("停止播报") { app.injection.stopSpeaking() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.ylctDanger).frame(minHeight: 44)
             }
             Text(app.injection.lastSpoken).font(.body).foregroundStyle(Color.ylctText).textSelection(.enabled)
             if !app.injection.outputNotice.isEmpty { Text(app.injection.outputNotice).font(.subheadline).foregroundStyle(Color.ylctDanger) }
@@ -217,6 +231,16 @@ struct DialogueView: View {
     }
     private var composer: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if app.injection.playback.id != nil {
+                HStack(spacing: 12) {
+                    PlaybackProgressView(snapshot: app.injection.playback, identifier: "playback.quick.pinned")
+                    if app.injection.playback.phase.isBusy {
+                        Button { app.injection.stopSpeaking() } label: {
+                            Image(systemName: "stop.fill").frame(width: 44, height: 44)
+                        }.foregroundStyle(Color.ylctDanger).accessibilityLabel("停止播报").accessibilityIdentifier("playback.quick.stop")
+                    }
+                }
+            }
             let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout())
             layout {
                 Text("自己打字，替你说").font(.caption.weight(.semibold))
@@ -242,7 +266,7 @@ struct DialogueView: View {
         let text = manualText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         editing = false
-        app.speak(text, usePreset: false)
+        app.speak(text, usePreset: false, sourceID: "manual")
     }
     private var callStatus: some View {
         let state = app.injection.injectionState
@@ -456,7 +480,10 @@ private struct FaceToFaceView: View {
     }
     @ViewBuilder private func messageActions(_ message: ConversationMessage) -> some View {
         if message.speaker == .me {
-            Button { followsLatest = true; conversation.playMessage(message.id) } label: { Label("重播", systemImage: "arrow.clockwise") }
+            Button { followsLatest = true; conversation.playMessage(message.id) } label: {
+                Label("重播", systemImage: "arrow.clockwise").padding(.horizontal, 10).frame(minHeight: 44)
+                    .playbackFill(message.playbackSnapshot, radius: 10)
+            }
                 .disabled(busy || app.injection.callActive).frame(minHeight: 44)
         }
         Button { display(message.text) } label: { Label("放大", systemImage: "arrow.up.left.and.arrow.down.right") }.frame(minHeight: 44)
@@ -469,6 +496,9 @@ private struct FaceToFaceView: View {
     }
     private var conversationComposer: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let message = conversation.log.messages.last(where: { $0.playbackID == app.injection.playback.id && $0.speaker == .me }), message.playbackID != nil {
+                PlaybackProgressView(snapshot: app.injection.playback, identifier: "playback.face.pinned")
+            }
             if !editing {
             HStack(spacing: 12) {
                 Button {
@@ -506,11 +536,14 @@ private struct FaceToFaceView: View {
                                     .background(Color.ylctBlue.opacity(0.08), in: Capsule())
                             }.accessibilityIdentifier("phrases.manage")
                             ForEach(app.customPhrases.shortcuts(including: quickReplies)) { shortcut in
+                                let snapshot = app.injection.lastSpoken == shortcut.text && conversation.log.messages.contains(where: { $0.playbackID == app.injection.playback.id }) ? app.injection.playback : nil
                                 Button { send(shortcut.text) } label: {
                                     Text(shortcut.text).font(.subheadline).padding(.horizontal, 12).frame(minHeight: 44)
+                                        .playbackFill(snapshot, radius: 22)
                                         .background(shortcut.custom != nil ? Color.ylctBlue.opacity(0.08) : Color.ylctSurfaceSoft, in: Capsule())
                                 }.disabled(busy || app.injection.callActive || (shortcut.custom.map { !app.customPhrases.ready($0) } ?? false))
                                     .accessibilityIdentifier("phrases.face.\(shortcut.id)")
+                                    .playbackAccessibilityValue(snapshot)
                             }
                         }
                     }.padding(.top, 4)

@@ -402,9 +402,9 @@ final class AppState: ObservableObject {
         toast = message
     }
 
-    func speak(_ text: String, usePreset: Bool = true) {
+    func speak(_ text: String, usePreset: Bool = true, sourceID: String? = nil) {
         if speech.isRecording { speech.stop() }
-        injection.speak(text, usePreset: usePreset)
+        injection.speak(text, usePreset: usePreset, sourceID: sourceID)
     }
 
     func toggleInjection() async {

@@ -86,6 +86,7 @@ struct RootView: View {
             }.environmentObject(app)
         }
         .fullScreenCover(isPresented: $app.showSign) { SignView().environmentObject(app) }
+        .environment(\.playbackClock, app.injection.playbackClock)
     }
 }
 

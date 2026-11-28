@@ -51,16 +51,6 @@ struct CustomPhrasesView: View {
                             }.font(.subheadline.weight(.semibold))
                         }.ylctCard(padding: 16)
                     }
-                    if previewed {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("\(app.injection.voiceStatus) · \(app.injection.playback.phase.label)")
-                                .font(.subheadline.weight(.semibold)).accessibilityIdentifier("phrases.playback")
-                            if !app.injection.outputNotice.isEmpty { Text(app.injection.outputNotice).font(.caption).foregroundStyle(Color.ylctDanger) }
-                            if app.injection.playback.phase.isBusy {
-                                Button("停止试听") { app.injection.stopSpeaking() }.frame(minHeight: 44)
-                            }
-                        }.frame(maxWidth: .infinity, alignment: .leading).ylctCard(padding: 16)
-                    }
                     Text("常用语与音频保存在这台手机中，重新打开 App 仍可用；卸载 App 会移除。首次生成需要联网，试听不会改变你选择的默认声音。")
                         .font(.caption).foregroundStyle(Color.ylctTextSecondary)
                     if app.injection.callActive {
@@ -70,9 +60,24 @@ struct CustomPhrasesView: View {
                 }.padding(20)
             }.background(YLCTBackground())
                 .safeAreaInset(edge: .bottom) {
-                    PrimaryButton(title: "添加常用语", systemImage: "plus") { openEditor(nil) }
-                        .disabled(library.loadError != nil).accessibilityIdentifier("phrases.add")
-                        .padding(16).background(.regularMaterial)
+                    VStack(alignment: .leading, spacing: 10) {
+                        if previewed {
+                            HStack(spacing: 12) {
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text(app.injection.voiceStatus)
+                                        .font(.caption.weight(.semibold)).accessibilityIdentifier("phrases.playback")
+                                    PlaybackProgressView(snapshot: app.injection.playback, identifier: "playback.preview.pinned")
+                                }
+                                if app.injection.playback.phase.isBusy {
+                                    Button { app.injection.stopSpeaking() } label: { Image(systemName: "stop.fill").frame(width: 44, height: 44) }
+                                        .foregroundStyle(Color.ylctDanger).accessibilityLabel("停止试听")
+                                }
+                            }
+                            if !app.injection.outputNotice.isEmpty { Text(app.injection.outputNotice).font(.caption).foregroundStyle(Color.ylctDanger) }
+                        }
+                        PrimaryButton(title: "添加常用语", systemImage: "plus") { openEditor(nil) }
+                            .disabled(library.loadError != nil).accessibilityIdentifier("phrases.add")
+                    }.padding(16).background(.regularMaterial)
                 }
                 .navigationTitle("我的常用语").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -94,14 +99,24 @@ struct CustomPhrasesView: View {
         app.injection.stopSpeaking(); library.prepareEditor(); editingPhrase = phrase; showEditor = true
     }
     private func previewButton(_ phrase: CustomPhrase, voice: PhraseVoice) -> some View {
-        Button {
-            app.conversation.stopAll(); previewed = true
-            app.injection.speak(phrase.text, voiceOverride: voice.rawValue)
+        let sourceID = "preview.\(phrase.id.uuidString).\(voice.rawValue)"
+        let snapshot = app.injection.playback.sourceID == sourceID ? app.injection.playback : nil
+        return Button {
+            if snapshot?.phase.isBusy == true { app.injection.stopSpeaking() }
+            else {
+                app.conversation.stopAll(); previewed = true
+                app.injection.speak(phrase.text, voiceOverride: voice.rawValue, sourceID: sourceID)
+            }
         } label: {
-            Label("试听\(voice.label)", systemImage: "speaker.wave.2.fill")
-                .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46)
+            Label("试听\(voice.label)", systemImage: snapshot?.phase.isBusy == true ? "stop.fill" : "speaker.wave.2.fill")
+                .font(.subheadline.weight(.semibold))
+                .padding(.vertical, 10).frame(maxWidth: .infinity, minHeight: 46)
+                .playbackFill(snapshot, radius: 12)
                 .background(Color.ylctBlue.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
         }.disabled(!library.ready(phrase)).buttonStyle(PressStyle())
+            .accessibilityLabel("试听\(voice.label)")
+            .playbackAccessibilityValue(snapshot)
+            .accessibilityHint(snapshot?.phase.isBusy == true ? "再次点按停止试听" : "播放保存的\(voice.label)")
     }
 }
 

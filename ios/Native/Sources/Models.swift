@@ -383,7 +383,82 @@ enum PlaybackPhase: String {
 struct PlaybackSnapshot: Equatable {
     var id: UUID?
     var phase: PlaybackPhase = .idle
+    var sourceID: String?
+    var elapsed: TimeInterval = 0
+    var duration: TimeInterval?
+    // System speech reports words, not a reliable total audio duration.
+    var spokenFraction: Double?
+
+    var progress: Double {
+        if phase == .completed { return 1 }
+        guard phase != .idle, phase != .preparing else { return 0 }
+        let value: Double
+        if let duration, duration.isFinite, duration > 0 {
+            value = elapsed / duration
+        } else {
+            value = spokenFraction ?? 0
+        }
+        // Only the player's completion callback may mark a sentence finished.
+        return value.isFinite ? min(max(value, 0), 0.99) : 0
+    }
+    var percent: Int { Int((progress * 100).rounded(.down)) }
+    var timingLabel: String {
+        if phase == .preparing { return "准备好后开始" }
+        if let duration, duration.isFinite, duration > 0 {
+            return "\(Self.clock(phase == .completed ? ceil(duration) : min(elapsed, duration))) / \(Self.clock(ceil(duration)))"
+        }
+        if phase == .completed { return "已全部播完" }
+        return "文字进度 \(percent)% · 已播 \(Self.clock(elapsed))"
+    }
+    var accessibilityValue: String { "\(phase.label)，\(timingLabel)" }
+    private static func clock(_ time: TimeInterval) -> String {
+        let seconds = time.isFinite ? Int(min(max(time, 0), 359999)) : 0
+        return String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
 }
+// Read by visible progress views only. Sampling never publishes app-wide changes.
+@MainActor
+final class PlaybackProgressClock {
+    private var snapshot = PlaybackSnapshot()
+    private var audioPosition: (() -> TimeInterval)?
+    private var startedAt: TimeInterval = 0
+    private let now: () -> TimeInterval
+
+    init(now: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.now = now
+    }
+    func start(_ snapshot: PlaybackSnapshot, audioPosition: (() -> TimeInterval)? = nil) {
+        self.snapshot = snapshot
+        self.audioPosition = audioPosition
+        startedAt = now()
+    }
+    func sample(fallback: PlaybackSnapshot) -> PlaybackSnapshot {
+        guard let id = fallback.id, id == snapshot.id,
+              fallback.phase == .playing, snapshot.phase == .playing else { return fallback }
+        if let audioPosition, let duration = snapshot.duration {
+            let position = audioPosition()
+            if position.isFinite {
+                snapshot.elapsed = max(snapshot.elapsed, min(max(position, 0), duration))
+            }
+        } else {
+            snapshot.elapsed = max(snapshot.elapsed, now() - startedAt)
+        }
+        return snapshot
+    }
+    func updateSpokenFraction(_ fraction: Double) {
+        guard snapshot.phase == .playing, fraction.isFinite else { return }
+        snapshot.spokenFraction = max(snapshot.spokenFraction ?? 0, min(max(fraction, 0), 0.99))
+    }
+    func finish(_ phase: PlaybackPhase, fallback: PlaybackSnapshot) -> PlaybackSnapshot {
+        var final = sample(fallback: fallback)
+        final.phase = phase
+        if phase == .completed, let duration = final.duration { final.elapsed = duration }
+        snapshot = final
+        audioPosition = nil
+        return final
+    }
+}
+
 struct ConversationMessage: Identifiable, Equatable {
     enum Speaker { case other, me }
     let id: UUID
@@ -393,6 +468,7 @@ struct ConversationMessage: Identifiable, Equatable {
     var isTranscribed = false
     var playbackID: UUID?
     var playback: PlaybackPhase = .idle
+    var playbackSnapshot = PlaybackSnapshot()
 }
 struct ConversationLog {
     private(set) var messages: [ConversationMessage] = []
@@ -415,12 +491,14 @@ struct ConversationLog {
         guard let index = messages.firstIndex(where: { $0.id == messageID && $0.speaker == .me }) else { return }
         messages[index].playbackID = attemptID
         messages[index].playback = .preparing
+        messages[index].playbackSnapshot = PlaybackSnapshot(id: attemptID, phase: .preparing)
     }
     mutating func updatePlayback(_ snapshot: PlaybackSnapshot) {
         guard let id = snapshot.id,
               let index = messages.firstIndex(where: { $0.playbackID == id }),
               messages[index].playback.isBusy else { return }
         messages[index].playback = snapshot.phase
+        messages[index].playbackSnapshot = snapshot
     }
     mutating func clear() { self = ConversationLog() }
 }

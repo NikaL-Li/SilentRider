@@ -102,3 +102,113 @@ struct FieldLabel: View {
     let text: String
     var body: some View { Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(Color.ylctTextSecondary).frame(maxWidth: .infinity, alignment: .leading) }
 }
+
+private struct PlaybackClockKey: EnvironmentKey {
+    static let defaultValue: PlaybackProgressClock? = nil
+}
+extension EnvironmentValues {
+    var playbackClock: PlaybackProgressClock? {
+        get { self[PlaybackClockKey.self] }
+        set { self[PlaybackClockKey.self] = newValue }
+    }
+}
+
+// Timeline invalidation stays inside the visible playback leaf. Completed history
+// has no running timeline, and sampling never redraws the surrounding conversation.
+struct PlaybackTimeline<Content: View>: View {
+    let snapshot: PlaybackSnapshot
+    var minimumInterval: TimeInterval = 1.0 / 60.0
+    @ViewBuilder var content: (PlaybackSnapshot) -> Content
+    @Environment(\.playbackClock) private var clock
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        if snapshot.phase == .playing {
+            TimelineView(.animation(minimumInterval: reduceMotion ? max(0.1, minimumInterval) : minimumInterval, paused: scenePhase != .active)) { _ in
+                content(clock?.sample(fallback: snapshot) ?? snapshot)
+            }
+        } else {
+            content(snapshot)
+        }
+    }
+}
+
+struct PlaybackProgressView: View {
+    let snapshot: PlaybackSnapshot
+    var showsTrack = true
+    var identifier = "playback.progress"
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var tint: Color {
+        snapshot.phase == .completed ? .ylctMint : snapshot.phase == .failed ? .ylctDanger : .ylctBlue
+    }
+    var body: some View {
+        PlaybackTimeline(snapshot: snapshot) { live in
+            progressContent(live)
+        }.id(snapshot.id)
+    }
+    private func progressContent(_ live: PlaybackSnapshot) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 6) {
+                if snapshot.phase == .preparing { ProgressView().controlSize(.mini) }
+                else {
+                    Image(systemName: snapshot.phase == .completed ? "checkmark.circle.fill" : snapshot.phase == .stopped ? "stop.circle" : snapshot.phase == .failed ? "exclamationmark.circle" : "speaker.wave.2.fill")
+                }
+                Text(snapshot.phase.label).fontWeight(.semibold)
+                Spacer(minLength: 6)
+                Text(live.timingLabel).monospacedDigit()
+            }.font(.caption).foregroundStyle(tint)
+            if showsTrack {
+                ProgressView(value: live.progress).tint(tint).accessibilityHidden(true)
+                    .animation(!reduceMotion && live.duration == nil && live.phase == .playing ? .linear(duration: 0.18) : nil, value: live.progress)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("播放进度")
+        .accessibilityValue(live.accessibilityValue)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+private struct PlaybackFillModifier: ViewModifier {
+    let snapshot: PlaybackSnapshot?
+    var radius: CGFloat
+    var tint: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        content
+            .background(alignment: .leading) {
+                if let snapshot {
+                    PlaybackTimeline(snapshot: snapshot) { live in
+                        GeometryReader { geometry in
+                            tint.opacity(0.13).frame(width: geometry.size.width * live.progress)
+                                .animation(wordAnimation(live), value: live.progress)
+                        }
+                    }.id(snapshot.id).clipShape(RoundedRectangle(cornerRadius: radius)).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
+    }
+    private func wordAnimation(_ live: PlaybackSnapshot) -> Animation? {
+        !reduceMotion && live.duration == nil && live.phase == .playing ? .linear(duration: 0.18) : nil
+    }
+}
+private struct PlaybackAccessibilityModifier: ViewModifier {
+    let snapshot: PlaybackSnapshot?
+    func body(content: Content) -> some View {
+        if let snapshot {
+            PlaybackTimeline(snapshot: snapshot, minimumInterval: 1) { live in
+                content.accessibilityValue(live.accessibilityValue)
+            }
+        } else {
+            content.accessibilityValue("尚未播报")
+        }
+    }
+}
+extension View {
+    func playbackFill(_ snapshot: PlaybackSnapshot?, radius: CGFloat = 16, tint: Color = .ylctBlue) -> some View {
+        modifier(PlaybackFillModifier(snapshot: snapshot, radius: radius, tint: tint))
+    }
+    func playbackAccessibilityValue(_ snapshot: PlaybackSnapshot?) -> some View {
+        modifier(PlaybackAccessibilityModifier(snapshot: snapshot))
+    }
+}
