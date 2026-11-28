@@ -45,6 +45,16 @@ final class AppState: ObservableObject {
     @Published private(set) var recordError: String?
     @Published var activeDeliveryID: UUID?
     @Published var pendingDialogue = false
+    @Published private(set) var dialogueEntry: DialogueEntry = .quickSpeech
+    @Published var externalActionMessage: String?
+    @Published private var quickDrafts: [DialogueScope: String] = [:]
+    var quickSpeechDraft: String {
+        get { quickDrafts[dialogueEntry.scope] ?? "" }
+        set { quickDrafts[dialogueEntry.scope] = newValue }
+    }
+    private var pendingPhone: CustomerPhone?
+    private var generatedAddressQuestion: String?
+    private var returnToAddressAfterDialogue = false
     private var subscriptions = Set<AnyCancellable>()
     private let recordsKey = "ylct.native.completedOrders.v1"
     private var weatherLoading = false
@@ -272,13 +282,37 @@ final class AppState: ObservableObject {
         if activeDeliveryID == nil || currentDeliveryCompleted {
             if currentDeliveryCompleted { address = AddressDraft() }
             activeDeliveryID = UUID()
+            conversation.resetScope(.delivery)
+            quickDrafts[.delivery] = nil
+            generatedAddressQuestion = nil
         }
         showAddress = true
     }
     func openPickup() { mode = .pickup; showPickup = true }
-    func openDialogue() { showDialogue = true }
+    func openDialogue(entry: DialogueEntry = .quickSpeech) {
+        pendingPhone = nil
+        configureDialogue(entry)
+        showDialogue = true
+    }
+    private func configureDialogue(_ entry: DialogueEntry) {
+        if dialogueEntry.scope != entry.scope { injection.lastSpoken = "" }
+        conversation.switchScope(entry.scope)
+        dialogueEntry = entry
+        if let serviceMode = entry.serviceMode { mode = serviceMode }
+        conversation.isFaceToFace = entry.startsFaceToFace
+    }
     func openSign() { showSign = true }
-    func continueToDialogue() {
+    func prepareAddressQuestion() {
+        generatedAddressQuestion = address.confirmationQuestion
+        quickSpeechDraft = address.confirmationQuestion
+    }
+    func continueToDialogue(call: CustomerPhone? = nil) {
+        if mode == .deliver, let generatedAddressQuestion, quickDrafts[.delivery] == generatedAddressQuestion {
+            quickDrafts[.delivery] = address.confirmationQuestion
+            self.generatedAddressQuestion = address.confirmationQuestion
+        }
+        configureDialogue(mode == .deliver ? .delivery : .pickup)
+        pendingPhone = call
         pendingDialogue = true
         showAddress = false
         showPickup = false
@@ -287,6 +321,43 @@ final class AppState: ObservableObject {
         guard pendingDialogue else { return }
         pendingDialogue = false
         showDialogue = true
+    }
+
+    func returnToDeliveryAddress() {
+        conversation.stopAll()
+        pendingPhone = nil
+        returnToAddressAfterDialogue = true
+        showDialogue = false
+    }
+    func dialogueDidDismiss() {
+        pendingPhone = nil
+        guard returnToAddressAfterDialogue else { return }
+        returnToAddressAfterDialogue = false
+        // Editing/navigation must keep the same order, even if it was marked done.
+        mode = .deliver
+        showAddress = true
+    }
+    func consumePendingPhone() {
+        guard let phone = pendingPhone else { return }
+        pendingPhone = nil
+        dialCustomer(phone)
+    }
+    func dialCustomer(_ phone: CustomerPhone) {
+        conversation.stopAll()
+        conversation.isFaceToFace = false
+        openExternal(phone.url, failure: "未能打开电话。请复制号码后，在电话 App 中拨号。")
+    }
+    func openExternal(_ url: URL, failure: String) {
+        #if DEBUG && targetEnvironment(simulator)
+        // Explicit UI-test interception: tests must never place actual calls.
+        if CommandLine.arguments.contains("--test-external-links") {
+            externalActionMessage = "测试链接：\(url.absoluteString)"
+            return
+        }
+        #endif
+        UIApplication.shared.open(url, options: [:]) { [weak self] opened in
+            Task { @MainActor in if !opened { self?.externalActionMessage = failure } }
+        }
     }
 
     @discardableResult func completeOrder(id: UUID = UUID()) -> Bool {

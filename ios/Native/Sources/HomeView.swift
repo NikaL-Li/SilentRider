@@ -89,9 +89,9 @@ struct HomeView: View {
     }
     private var communication: some View {
         VStack(spacing: 0) {
-            actionRow(title: "面对面聊天", subtitle: "对方说话转文字 · 我打字播报", icon: "bubble.left.and.bubble.right.fill", color: .ylctBlue) { app.conversation.isFaceToFace = true; app.openDialogue() }.accessibilityIdentifier("home.chat")
+            actionRow(title: "面对面聊天", subtitle: "对方说话转文字 · 我打字播报", icon: "bubble.left.and.bubble.right.fill", color: .ylctBlue) { app.openDialogue(entry: .faceToFace) }.accessibilityIdentifier("home.chat")
             Divider().padding(.leading, 60)
-            actionRow(title: "快捷播报", subtitle: "常用语一键说 · 也可在电话里播报", icon: "speaker.wave.2.fill", color: .ylctBlue) { app.conversation.isFaceToFace = false; app.openDialogue() }
+            actionRow(title: "快捷播报", subtitle: "常用语一键说 · 也可在电话里播报", icon: "speaker.wave.2.fill", color: .ylctBlue) { app.openDialogue(entry: .quickSpeech) }
             Divider().padding(.leading, 60)
             actionRow(title: "出示大字牌", subtitle: "我是听障骑手，请用文字沟通", icon: "textformat.size", color: .ylctMint) { app.openSign() }
         }.ylctCard(padding: 4)

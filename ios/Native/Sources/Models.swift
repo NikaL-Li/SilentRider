@@ -436,3 +436,68 @@ struct ConversationListeningGate {
     var canListen: Bool { requested && visible && foreground && !callActive && !playbackBusy }
     mutating func suspend() { requested = false }
 }
+
+// Each entrance chooses its own starting mode. A home shortcut cannot change
+// the next order's default, and home conversations do not contain order data.
+enum DialogueScope: Hashable { case home, delivery, pickup }
+enum DialogueEntry: Equatable {
+    case faceToFace, quickSpeech, delivery, pickup
+    var startsFaceToFace: Bool { self == .faceToFace }
+    var scope: DialogueScope {
+        switch self { case .faceToFace, .quickSpeech: .home; case .delivery: .delivery; case .pickup: .pickup }
+    }
+    var serviceMode: ServiceMode? {
+        switch self { case .delivery: .deliver; case .pickup: .pickup; default: nil }
+    }
+}
+
+struct CustomerPhone: Equatable {
+    let number: String
+    init?(_ raw: String) {
+        let halfWidth = raw.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? raw
+        let allowedFormatting = CharacterSet(charactersIn: " ()-\u{00a0}")
+        let clean = halfWidth.unicodeScalars.filter { !allowedFormatting.contains($0) }.map(String.init).joined()
+        // Never turn masked numbers, four-digit suffixes, extensions, or URL-like
+        // strings into a different callable number by indiscriminately stripping.
+        let patterns = ["^1[3-9][0-9]{9}$", "^0[1-9][0-9]{8,10}$", "^(400|800)[0-9]{7}$", "^\\+[1-9][0-9]{7,14}$"]
+        guard patterns.contains(where: { clean.range(of: $0, options: .regularExpression) != nil }) else { return nil }
+        if clean.hasPrefix("+86") {
+            let national = String(clean.dropFirst(3))
+            guard national.range(of: "^(1[3-9][0-9]{9}|[1-9][0-9]{9,10}|(400|800)[0-9]{7})$", options: .regularExpression) != nil else { return nil }
+        }
+        number = clean
+    }
+    var url: URL { URL(string: "tel:\(number)")! }
+}
+
+extension AddressDraft {
+    var navigationQuery: String { community.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var customerPhone: CustomerPhone? { CustomerPhone(phone) }
+    var confirmationQuestion: String { summary.isEmpty ? "" : "您好，我是听障骑手。请确认送到\(summary)，对吗？" }
+    var hasDeliveryContext: Bool { !summary.isEmpty || !phone.isEmpty || !note.isEmpty }
+}
+enum NavigationTravelMode: String, CaseIterable, Identifiable {
+    case cycling, walking, driving
+    var id: String { rawValue }
+    var label: String { switch self { case .cycling: "骑行"; case .walking: "步行"; case .driving: "驾车" } }
+}
+struct OrderNavigationLink {
+    static func url(for query: String, mode: NavigationTravelMode = .cycling, unified: Bool = true) -> URL? {
+        let destination = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !destination.isEmpty else { return nil }
+        var components = URLComponents(string: "https://maps.apple.com/")!
+        if unified {
+            components.path = "/directions"
+            components.queryItems = [URLQueryItem(name: "destination", value: destination), URLQueryItem(name: "mode", value: mode.rawValue)]
+        } else if mode == .cycling {
+            // iOS 18.2/18.3 legacy links lack a documented cycling route flag.
+            // Show the destination and let the rider choose cycling in Maps.
+            components.queryItems = [URLQueryItem(name: "q", value: destination)]
+        } else {
+            components.queryItems = [URLQueryItem(name: "daddr", value: destination), URLQueryItem(name: "dirflg", value: mode == .walking ? "w" : "d")]
+        }
+        // Keep literal plus signs in place names distinct from form-encoded spaces.
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        return components.url
+    }
+}

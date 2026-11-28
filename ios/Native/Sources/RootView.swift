@@ -47,7 +47,7 @@ struct RootView: View {
                 case "login": app.tab = .account; app.showLogin = true
                 case "delivery": app.openAddress()
                 case "pickup": app.openPickup()
-                case "dialogue": app.openDialogue()
+                case "dialogue": app.openDialogue(entry: CommandLine.arguments.contains("--review-listen") ? .faceToFace : .quickSpeech)
                 case "permissions": showPermissions = true
                 case "sign": app.openSign()
                 default: break
@@ -70,7 +70,7 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in app.refreshRecordSummary() }
         .sheet(isPresented: $app.showAddress, onDismiss: app.formDidDismiss) { AddressSheet().environmentObject(app) }
         .sheet(isPresented: $app.showPickup, onDismiss: app.formDidDismiss) { PickupSheet().environmentObject(app) }
-        .sheet(isPresented: $app.showDialogue) { DialogueView().environmentObject(app) }
+        .sheet(isPresented: $app.showDialogue, onDismiss: app.dialogueDidDismiss) { DialogueView().environmentObject(app) }
         .sheet(isPresented: $showPermissions, onDismiss: { onboarded = true }) { PermissionsView().environmentObject(app) }
         .fullScreenCover(isPresented: $app.showSign) { SignView().environmentObject(app) }
     }

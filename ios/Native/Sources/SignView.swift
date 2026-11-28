@@ -2,6 +2,7 @@ import SwiftUI
 import UIKit
 
 struct SignView: View {
+    var showPickupCode = false
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var app: AppState
     @State private var showPickup = false
@@ -30,7 +31,7 @@ struct SignView: View {
                 Text("请用文字和我沟通\n谢谢你的理解")
                     .font(.system(.title2, design: .rounded, weight: .semibold)).foregroundStyle(.white.opacity(0.88)).lineSpacing(8)
                 Spacer(minLength: 12)
-                if app.mode == .pickup, !app.pickup.code.isEmpty {
+                if showPickupCode, app.mode == .pickup, !app.pickup.code.isEmpty {
                     Picker("展示内容", selection: $showPickup) {
                         Text("身份说明").tag(false)
                         Text("取餐码").tag(true)

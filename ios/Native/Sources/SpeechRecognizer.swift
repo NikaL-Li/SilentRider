@@ -126,6 +126,8 @@ final class FaceToFaceConversation: ObservableObject {
     private var restartTask: Task<Void, Never>?
     private var requestGeneration = 0
     private var subscriptions = Set<AnyCancellable>()
+    private var scope: DialogueScope = .home
+    private var savedScopes: [DialogueScope: (ConversationLog, String)] = [:]
 
     init(speech: SpeechRecognizer, playback: CallInjectionManager) {
         self.speech = speech
@@ -167,6 +169,20 @@ final class FaceToFaceConversation: ObservableObject {
         }.store(in: &subscriptions)
     }
 
+    func switchScope(_ next: DialogueScope) {
+        stopAll()
+        guard next != scope else { return }
+        savedScopes[scope] = (log, partnerDraft)
+        let saved = savedScopes.removeValue(forKey: next)
+        scope = next
+        log = saved?.0 ?? ConversationLog()
+        partnerDraft = saved?.1 ?? ""
+        notice = ""
+    }
+    func resetScope(_ target: DialogueScope) {
+        savedScopes.removeValue(forKey: target)
+        if scope == target { clear() }
+    }
     func setVisible(_ visible: Bool) {
         listening.visible = visible
         if !visible { pause() }

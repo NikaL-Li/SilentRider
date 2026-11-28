@@ -5,13 +5,19 @@ struct DialogueView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showSign = false
-    @State private var manualText = ""
+    private var manualText: String {
+        get { app.quickSpeechDraft }
+        nonmutating set { app.quickSpeechDraft = newValue }
+    }
     private var listeningMode: Bool { app.conversation.isFaceToFace }
     @State private var confirmComplete = false
+    @State private var showCallConfirmation = false
+    @State private var phoneToConfirm: CustomerPhone?
+    @State private var orderExpanded = false
     @FocusState private var editing: Bool
 
     private var suggestions: [String] {
-        app.mode == .pickup ? ["我是听障骑手，请用文字沟通"] : [
+        app.dialogueEntry == .pickup ? ["我是听障骑手，请用文字沟通"] : [
             "餐放门口了，麻烦您取一下", "我在小区门口，马上到", "我拍张照给您确认",
             "电梯需要刷卡，能帮我按一下吗", "放门口鞋柜上了，谢谢", "我是听障骑手，请用文字沟通"
         ]
@@ -27,19 +33,23 @@ struct DialogueView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 Picker("沟通方式", selection: Binding(get: { listeningMode }, set: { app.conversation.isFaceToFace = $0 })) {
-                    Text("快捷播报").tag(false)
+                    Text(app.dialogueEntry == .delivery ? "电话沟通" : "快捷播报").tag(false)
                     Text("面对面聊天").tag(true)
                 }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.vertical, 12)
                     .accessibilityIdentifier("dialogue.mode")
-                if listeningMode { FaceToFaceView() }
+                if listeningMode {
+                    if app.dialogueEntry == .delivery { compactDeliveryContext }
+                    FaceToFaceView()
+                }
                 else {
                     ScrollView(showsIndicators: false) {
                         VStack(spacing: 18) {
                             contextCard
+                            if app.dialogueEntry == .delivery { callStatus }
                             voicePicker
                             suggestionsCard
                             if !app.injection.lastSpoken.isEmpty { lastSpoken }
-                            if app.mode == .deliver, let id = app.activeDeliveryID {
+                            if app.dialogueEntry == .delivery, let id = app.activeDeliveryID {
                                 Button { confirmComplete = true } label: {
                                     Label(app.currentDeliveryCompleted ? "这一单已记入记录" : "这单已送达，记一单", systemImage: "checkmark.circle")
                                         .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48)
@@ -48,12 +58,12 @@ struct DialogueView: View {
                                         Button("确认完成") { app.completeOrder(id: id) }
                                     }
                             }
-                            callStatus
+                            if app.dialogueEntry != .delivery { callStatus }
                         }.padding(20)
                     }.scrollDismissesKeyboard(.interactively).safeAreaInset(edge: .bottom) { composer }
                 }
             }.background(YLCTBackground())
-                .navigationTitle(listeningMode ? "面对面沟通" : app.mode == .pickup ? "取餐沟通" : "送餐沟通")
+                .navigationTitle(listeningMode ? "面对面沟通" : app.dialogueEntry == .delivery ? "送餐 · 电话沟通" : app.dialogueEntry == .pickup ? "取餐沟通" : "快捷播报")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { Button("关闭") { dismiss() } }
@@ -65,15 +75,16 @@ struct DialogueView: View {
                     ToolbarItemGroup(placement: .keyboard) { if !listeningMode { Spacer(); Button("完成") { editing = false } } }
                 }
                 .fullScreenCover(isPresented: $showSign, onDismiss: { app.conversation.setVisible(listeningMode) }) {
-                    SignView().environmentObject(app)
+                    SignView(showPickupCode: app.dialogueEntry == .pickup).environmentObject(app)
                 }
         }.tint(.ylctBlue)
             .onAppear {
-                #if DEBUG && targetEnvironment(simulator)
-                if CommandLine.arguments.contains("--review-listen") { app.conversation.isFaceToFace = true }
-                #endif
                 app.conversation.setVisible(listeningMode)
             }
+            .task { app.consumePendingPhone() }
+            .alert("电话提示", isPresented: Binding(get: { app.externalActionMessage != nil }, set: { if !$0 { app.externalActionMessage = nil } })) {
+                Button("知道了", role: .cancel) { app.externalActionMessage = nil }
+            } message: { Text(app.externalActionMessage ?? "") }
             .onChange(of: listeningMode) { _, listening in
                 editing = false
                 app.conversation.stopAll()
@@ -114,7 +125,7 @@ struct DialogueView: View {
         }
     }
     @ViewBuilder private var contextCard: some View {
-        if app.mode == .pickup, !app.pickup.code.isEmpty || !app.pickup.merchant.isEmpty || !app.pickup.phone.isEmpty {
+        if app.dialogueEntry == .pickup, !app.pickup.code.isEmpty || !app.pickup.merchant.isEmpty || !app.pickup.phone.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 Label(app.pickup.merchant.isEmpty ? "这一单的取餐信息" : app.pickup.merchant, systemImage: "bag.fill")
                     .font(.subheadline.weight(.semibold)).foregroundStyle(Color.ylctMint)
@@ -126,13 +137,61 @@ struct DialogueView: View {
                     Label("播报取餐信息 · 需联网", systemImage: "speaker.wave.2").font(.subheadline.weight(.semibold)).frame(minHeight: 44)
                 }.foregroundStyle(Color.ylctBlue)
             }.frame(maxWidth: .infinity, alignment: .leading).ylctCard()
-        } else if app.mode == .deliver, !app.address.summary.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Label("这一单送到", systemImage: "mappin.and.ellipse").font(.caption.weight(.semibold)).foregroundStyle(Color.ylctBlue)
-                Text(app.address.summary).font(.headline).foregroundStyle(Color.ylctText).textSelection(.enabled)
-                if !app.address.note.isEmpty { Text(app.address.note).font(.subheadline).foregroundStyle(Color.ylctTextSecondary) }
-            }.frame(maxWidth: .infinity, alignment: .leading).ylctCard(padding: 16)
+        } else if app.dialogueEntry == .delivery {
+            deliveryDetails.ylctCard(padding: 16)
         }
+    }
+    private var deliveryDetails: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("这一单送到", systemImage: "mappin.and.ellipse").font(.caption.weight(.semibold)).foregroundStyle(Color.ylctBlue)
+            Text(app.address.summary.isEmpty ? "还没有填写送达地址" : app.address.summary)
+                .font(.headline).foregroundStyle(Color.ylctText).textSelection(.enabled).accessibilityIdentifier("delivery.context-address")
+            if !app.address.note.isEmpty {
+                Label("送达备注：\(app.address.note)", systemImage: "note.text")
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.ylctOrange).accessibilityIdentifier("delivery.context-note")
+            }
+            if let phone = app.address.customerPhone {
+                Text("顾客电话 \(phone.number)").font(.subheadline).foregroundStyle(Color.ylctTextSecondary).textSelection(.enabled)
+            } else {
+                Text(app.address.phone.isEmpty ? "未填电话，可返回地址页补充" : "号码不完整，核对后才能拨号").font(.caption).foregroundStyle(Color.ylctTextSecondary)
+            }
+            let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
+            layout {
+                OrderActionButton(title: "联系顾客", icon: "phone.fill") {
+                    phoneToConfirm = app.address.customerPhone
+                    showCallConfirmation = phoneToConfirm != nil
+                }.disabled(app.address.customerPhone == nil).accessibilityIdentifier("dialogue.call-customer")
+                OrderActionButton(title: "地址与导航", icon: "map") { app.returnToDeliveryAddress() }
+                    .accessibilityIdentifier("dialogue.return-address")
+            }
+            if !app.address.summary.isEmpty, !listeningMode {
+                Button {
+                    app.prepareAddressQuestion()
+                    editing = true
+                } label: {
+                    Label("问一句地址对不对", systemImage: "text.quote").font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                }.accessibilityIdentifier("delivery.address-question")
+            }
+            if !listeningMode { Text("先电话联系，到现场再切「面对面聊天」。").font(.caption).foregroundStyle(Color.ylctTextSecondary) }
+        }.frame(maxWidth: .infinity, alignment: .leading)
+            .alert("核对顾客号码", isPresented: $showCallConfirmation, presenting: phoneToConfirm) { phone in
+                Button("拨打 \(phone.number)") { app.dialCustomer(phone) }
+                Button("复制号码") { UIPasteboard.general.string = phone.number }
+                Button("取消", role: .cancel) {}
+            } message: { phone in Text("\(phone.number)\n将打开系统拨号；不会自动播报文字。") }
+    }
+    private var compactDeliveryContext: some View {
+        DisclosureGroup(isExpanded: $orderExpanded) {
+            ScrollView { deliveryDetails.padding(.top, 12) }.frame(maxHeight: typeSize.isAccessibilitySize ? 320 : 260)
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                Label(app.address.summary.isEmpty ? "这一单 · 查看地址和电话" : app.address.summary, systemImage: "mappin.and.ellipse")
+                    .font(.subheadline.weight(.semibold)).lineLimit(2).foregroundStyle(Color.ylctText)
+                if !app.address.note.isEmpty { Text("备注：\(app.address.note)").font(.caption).lineLimit(1).foregroundStyle(Color.ylctOrange) }
+            }
+        }.accessibilityIdentifier("delivery.context-disclosure").tint(.ylctBlue)
+            .padding(12).background(Color.ylctSurface, in: RoundedRectangle(cornerRadius: 16))
+            .padding(.horizontal, 20).padding(.bottom, 8)
     }
     private var lastSpoken: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -154,7 +213,8 @@ struct DialogueView: View {
                 Text("需联网，失败时尝试系统语音").font(.caption2)
             }.foregroundStyle(Color.ylctTextSecondary)
             HStack(alignment: .bottom, spacing: 10) {
-                TextField("输入想说的话…", text: $manualText, axis: .vertical)
+                TextField("输入想说的话…", text: Binding(get: { manualText }, set: { manualText = $0 }), axis: .vertical)
+                    .accessibilityIdentifier("dialogue.quick-draft")
                     .lineLimit(1...4).font(.body).padding(14).foregroundStyle(Color.ylctText)
                     .background(Color.ylctField, in: RoundedRectangle(cornerRadius: 16)).focused($editing)
                     .accessibilityLabel("要播报的文字")
@@ -183,7 +243,7 @@ struct DialogueView: View {
                     .font(.subheadline.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
             }
             Text(app.injection.statusText).font(.caption).foregroundStyle(Color.ylctTextSecondary)
-            if app.injection.callActive { Text("通话期间请用「快捷播报」；现场转写暂不可用。").font(.caption).foregroundStyle(Color.ylctTextSecondary) }
+            if app.injection.callActive { Text("通话期间请用文字播报；现场转写暂不可用。").font(.caption).foregroundStyle(Color.ylctTextSecondary) }
         }.ylctCard(radius: 20, padding: 16)
     }
 }
@@ -208,7 +268,7 @@ private struct FaceToFaceView: View {
     private var cleanDraft: String { conversation.log.draft.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var quickReplies: [String] {
         var replies = ["请再说一遍，慢一点，谢谢。", "请稍等，我正在打字。", "好的，谢谢！"]
-        if app.mode == .pickup, !app.pickup.code.isEmpty {
+        if app.dialogueEntry == .pickup, !app.pickup.code.isEmpty {
             let spokenCode = app.pickup.code.map(String.init).joined(separator: " ")
             replies.insert("您好，我来取餐，取餐码是 \(spokenCode)。", at: 0)
         }
