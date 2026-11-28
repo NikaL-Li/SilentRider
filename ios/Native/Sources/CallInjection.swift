@@ -19,6 +19,7 @@ final class CallInjectionManager: NSObject, ObservableObject {
     private var interruptionObserver: NSObjectProtocol?
     private var audioSubscriptions = Set<AnyCancellable>()
 
+    let customPhrases = CustomPhraseLibrary()
     private let synthesizer = AVSpeechSynthesizer()
     private var audioPlayer: AVAudioPlayer?
     private var presetPlayer: AVAudioPlayer?
@@ -143,7 +144,7 @@ final class CallInjectionManager: NSObject, ObservableObject {
         UserDefaults.standard.set(voiceGender, forKey: "ylct.voiceGender")
     }
 
-    func speak(_ text: String, usePreset: Bool = true, preferLocal: Bool = false, attemptID: UUID = UUID()) {
+    func speak(_ text: String, usePreset: Bool = true, preferLocal: Bool = false, voiceOverride: String? = nil, attemptID: UUID = UUID()) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
         stopSpeaking()
@@ -161,6 +162,10 @@ final class CallInjectionManager: NSObject, ObservableObject {
         }
         if injectionEnabled { applyInjectionMode() }
         lastSpoken = clean
+        if usePreset, let phrase = customPhrases.phrase(matching: clean) {
+            playCustomPhrase(phrase, gender: voiceOverride ?? voiceGender)
+            return
+        }
         if usePreset, playPreset(clean) { return }
         if preferLocal { speakLocal(clean, generation: generation); return }
         print("[YLCT] speak injection=\(injectionEnabled) call=\(callActive) voice=\(voiceName) gen=\(generation)")
@@ -200,6 +205,25 @@ final class CallInjectionManager: NSObject, ObservableObject {
         }
         guard data.count > 1000 else { throw BackendError.empty }
         return data
+    }
+
+    private func playCustomPhrase(_ phrase: CustomPhrase, gender: String) {
+        guard customPhrases.ready(phrase) else {
+            playback.phase = .failed
+            outputNotice = "本机语音文件缺失，请到「我的常用语」重新生成。"
+            return
+        }
+        do {
+            let player = try AVAudioPlayer(contentsOf: customPhrases.audioURL(phrase, gender: gender))
+            player.volume = 1; player.delegate = self
+            player.prepareToPlay(); presetPlayer = player
+            guard player.play() else { throw CustomPhraseError.invalidAudio }
+            playback.phase = .playing
+            voiceStatus = "本机常用语 · \(gender == "male" ? "苏打" : "冰糖")"
+        } catch {
+            presetPlayer = nil; playback.phase = .failed
+            outputNotice = "本机语音无法播放，请到「我的常用语」重新生成。"
+        }
     }
 
     private func playPreset(_ text: String) -> Bool {

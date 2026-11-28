@@ -40,6 +40,8 @@
 		D7AA42880E38E12135CC415B /* preset_deaf_m.wav in Resources */ = {isa = PBXBuildFile; fileRef = B55FB077E872E13462D6A24F /* preset_deaf_m.wav */; };
 		E83396A6C85BED30DFDBFE39 /* RemoteImage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F18B26EC877C77991613E82A /* RemoteImage.swift */; };
 		FDF5EFC7B4AF3913FD5D10EB /* LoginSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 805B4224B7366E9458215315 /* LoginSheet.swift */; };
+		CF2200000000000000000001 /* CustomPhrases.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF1100000000000000000001 /* CustomPhrases.swift */; };
+		CF2200000000000000000002 /* CustomPhrasesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF1100000000000000000002 /* CustomPhrasesView.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -77,12 +79,16 @@
 		F857A7E3232C933F1B30727C /* CallInjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CallInjection.swift; sourceTree = "<group>"; };
 		FD13B1338A9398F6EBE5067E /* preset_elevator_f.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = preset_elevator_f.wav; sourceTree = "<group>"; };
 		FD50C86BFB86ABF276EB5DBF /* RecordsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordsView.swift; sourceTree = "<group>"; };
+		CF1100000000000000000001 /* CustomPhrases.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomPhrases.swift; sourceTree = "<group>"; };
+		CF1100000000000000000002 /* CustomPhrasesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomPhrasesView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
 		350752CB9CDF306EA1B72D5E /* Sources */ = {
 			isa = PBXGroup;
 			children = (
+				CF1100000000000000000002 /* CustomPhrasesView.swift */,
+				CF1100000000000000000001 /* CustomPhrases.swift */,
 				49232C148F8698F4D9535D23 /* AccountView.swift */,
 				17FE001E156AA08473A3A721 /* AppState.swift */,
 				F857A7E3232C933F1B30727C /* CallInjection.swift */,
@@ -240,6 +246,8 @@
 			files = (
 				836F8AE89754CD4E79DCC0EF /* AccountView.swift in Sources */,
 				525CB26E985EF5517B2860B0 /* AppState.swift in Sources */,
+				CF2200000000000000000002 /* CustomPhrasesView.swift in Sources */,
+				CF2200000000000000000001 /* CustomPhrases.swift in Sources */,
 				71EEEE16F60C5EFBF1C3795E /* CallInjection.swift in Sources */,
 				59A30FF3A4A2C853F34B7AD1 /* DialogueView.swift in Sources */,
 				4A28BD9A177D31319FDCAD48 /* HeroWallpaper.swift in Sources */,

@@ -3,6 +3,7 @@ import SwiftUI
 struct AccountView: View {
     @EnvironmentObject private var app: AppState
     @State private var showPermissions = false
+    @State private var showCustomPhrases = false
     @State private var confirmLogout = false
     @AppStorage("ylct.appearance") private var appearance = "system"
     var body: some View {
@@ -10,6 +11,14 @@ struct AccountView: View {
             VStack(alignment: .leading, spacing: 20) {
                 Text("我的").font(.system(.largeTitle, design: .rounded, weight: .bold)).foregroundStyle(Color.ylctText)
                 profile
+                Button { app.conversation.stopAll(); showCustomPhrases = true } label: {
+                    HStack {
+                        Label("我的常用语", systemImage: "waveform.badge.plus").font(.headline)
+                        Spacer()
+                        Text("\(app.customPhrases.phrases.count) 条").font(.subheadline)
+                        Image(systemName: "chevron.right")
+                    }.foregroundStyle(Color.ylctBlue).frame(minHeight: 48).ylctCard(padding: 18)
+                }.buttonStyle(PressStyle()).accessibilityIdentifier("phrases.manage")
                 appearanceCard
                 callCard
                 permissionsCard
@@ -19,7 +28,8 @@ struct AccountView: View {
                         .frame(maxWidth: .infinity, minHeight: 48)
                 }
             }.padding(20)
-        }.sheet(isPresented: $showPermissions) { PermissionsView().environmentObject(app) }
+        }.sheet(isPresented: $showCustomPhrases) { CustomPhrasesView().environmentObject(app) }
+            .sheet(isPresented: $showPermissions) { PermissionsView().environmentObject(app) }
             .sheet(isPresented: $app.showLogin) { LoginSheet().environmentObject(app) }
             .confirmationDialog("退出当前账号？", isPresented: $confirmLogout, titleVisibility: .visible) {
                 Button("退出登录", role: .destructive) { Task { await app.logout() } }

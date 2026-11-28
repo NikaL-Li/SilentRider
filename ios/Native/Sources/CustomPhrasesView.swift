@@ -1,0 +1,162 @@
+import SwiftUI
+
+struct CustomPhrasesView: View {
+    @EnvironmentObject private var app: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var showEditor = false
+    @State private var editingPhrase: CustomPhrase?
+    @State private var deletingPhrase: CustomPhrase?
+    @State private var confirmDelete = false
+    @State private var previewed = false
+    private var library: CustomPhraseLibrary { app.customPhrases }
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("常说的话，提前准备好").font(.title2.bold()).foregroundStyle(Color.ylctText)
+                        Text("添加一次，保存男、女两种声音。以后跟随你的声音选择，点一下就能离线说。")
+                            .font(.subheadline).foregroundStyle(Color.ylctTextSecondary)
+                    }
+                    if let error = library.loadError {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(error).foregroundStyle(Color.ylctDanger)
+                            Button("重新读取") { library.reload() }.frame(minHeight: 44)
+                        }.ylctCard()
+                    }
+                    if library.phrases.isEmpty, library.loadError == nil {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Image(systemName: "waveform.badge.plus").font(.largeTitle).foregroundStyle(Color.ylctBlue)
+                            Text("把你的习惯用语存下来").font(.headline)
+                            Text("例如等待取餐、请对方发短信，或你常用的礼貌回复。系统自带的常用语会继续保留。")
+                                .font(.subheadline).foregroundStyle(Color.ylctTextSecondary)
+                        }.frame(maxWidth: .infinity, alignment: .leading).ylctCard()
+                    }
+                    ForEach(library.phrases) { phrase in
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(phrase.text).font(.headline).foregroundStyle(Color.ylctText).textSelection(.enabled)
+                                .accessibilityIdentifier("phrases.text.\(phrase.id.uuidString)")
+                            Label(library.ready(phrase) ? "男、女声已保存 · 离线可用" : "文件缺失，请重新生成", systemImage: library.ready(phrase) ? "checkmark.circle.fill" : "exclamationmark.triangle")
+                                .font(.caption).foregroundStyle(library.ready(phrase) ? Color.ylctMint : Color.ylctDanger)
+                            HStack(spacing: 12) {
+                                previewButton(phrase, voice: .female)
+                                previewButton(phrase, voice: .male)
+                            }
+                            HStack {
+                                Button(library.ready(phrase) ? "修改文字" : "重新生成") { openEditor(phrase) }.frame(minHeight: 44)
+                                Spacer()
+                                Button("删除", role: .destructive) { deletingPhrase = phrase; confirmDelete = true }.frame(minWidth: 44, minHeight: 44)
+                            }.font(.subheadline.weight(.semibold))
+                        }.ylctCard(padding: 16)
+                    }
+                    if previewed {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("\(app.injection.voiceStatus) · \(app.injection.playback.phase.label)")
+                                .font(.subheadline.weight(.semibold)).accessibilityIdentifier("phrases.playback")
+                            if !app.injection.outputNotice.isEmpty { Text(app.injection.outputNotice).font(.caption).foregroundStyle(Color.ylctDanger) }
+                            if app.injection.playback.phase.isBusy {
+                                Button("停止试听") { app.injection.stopSpeaking() }.frame(minHeight: 44)
+                            }
+                        }.frame(maxWidth: .infinity, alignment: .leading).ylctCard(padding: 16)
+                    }
+                    Text("常用语与音频保存在这台手机中，重新打开 App 仍可用；卸载 App 会移除。首次生成需要联网，试听不会改变你选择的默认声音。")
+                        .font(.caption).foregroundStyle(Color.ylctTextSecondary)
+                    if app.injection.callActive {
+                        Label("正在通话，试听可能被对方听到。", systemImage: "phone.fill")
+                            .font(.subheadline).foregroundStyle(Color.ylctOrange)
+                    }
+                }.padding(20)
+            }.background(YLCTBackground())
+                .safeAreaInset(edge: .bottom) {
+                    PrimaryButton(title: "添加常用语", systemImage: "plus") { openEditor(nil) }
+                        .disabled(library.loadError != nil).accessibilityIdentifier("phrases.add")
+                        .padding(16).background(.regularMaterial)
+                }
+                .navigationTitle("我的常用语").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .topBarLeading) { Button("完成") { dismiss() }.accessibilityIdentifier("phrases.done") } }
+                .sheet(isPresented: $showEditor) { CustomPhraseEditor(phrase: editingPhrase).environmentObject(app) }
+                .alert("删除这句常用语？", isPresented: $confirmDelete, presenting: deletingPhrase) { phrase in
+                    Button("删除", role: .destructive) { app.injection.stopSpeaking(); library.delete(phrase) }
+                    Button("取消", role: .cancel) {}
+                } message: { phrase in Text("\(phrase.text)\n会同时移除本机的男、女声文件。") }
+        }.tint(.ylctBlue).onDisappear { app.injection.stopSpeaking() }
+    }
+    private func openEditor(_ phrase: CustomPhrase?) {
+        app.injection.stopSpeaking(); library.prepareEditor(); editingPhrase = phrase; showEditor = true
+    }
+    private func previewButton(_ phrase: CustomPhrase, voice: PhraseVoice) -> some View {
+        Button {
+            app.conversation.stopAll(); previewed = true
+            app.injection.speak(phrase.text, voiceOverride: voice.rawValue)
+        } label: {
+            Label("试听\(voice.label)", systemImage: "speaker.wave.2.fill")
+                .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46)
+                .background(Color.ylctBlue.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+        }.disabled(!library.ready(phrase)).buttonStyle(PressStyle())
+    }
+}
+
+private struct CustomPhraseEditor: View {
+    @EnvironmentObject private var app: AppState
+    @Environment(\.dismiss) private var dismiss
+    @State private var text: String
+    @FocusState private var editing: Bool
+    let phrase: CustomPhrase?
+    init(phrase: CustomPhrase?) { self.phrase = phrase; _text = State(initialValue: phrase?.text ?? "") }
+    private var library: CustomPhraseLibrary { app.customPhrases }
+    private var clean: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    FieldBox(label: "想保存的话") {
+                        TextField("写一句你经常需要说的话", text: $text, axis: .vertical).lineLimit(3...6)
+                            .focused($editing).disabled(library.isGenerating).accessibilityIdentifier("phrases.editor-text")
+                    }
+                    Text("\(clean.count) / 200 字").font(.caption).foregroundStyle(clean.count > 200 ? Color.ylctDanger : Color.ylctTextSecondary)
+                    VStack(alignment: .leading, spacing: 14) {
+                        voiceProgress(.female, ready: library.femaleReady)
+                        voiceProgress(.male, ready: library.maleReady)
+                        Text("两种声音都生成成功才保存。切换男声、女声时直接读取对应的本机文件。")
+                            .font(.caption).foregroundStyle(Color.ylctTextSecondary)
+                    }.ylctCard(padding: 16)
+                    if !library.progress.isEmpty {
+                        HStack { if library.isGenerating { ProgressView() }; Text(library.progress) }
+                            .font(.subheadline).accessibilityIdentifier("phrases.generation-status")
+                    }
+                    if let error = library.generationError {
+                        Text(error).font(.subheadline).foregroundStyle(Color.ylctDanger).accessibilityIdentifier("phrases.generation-error")
+                    }
+                    Text("首次使用 MiMo 联网生成，会将这段文字发送到语音服务；保存后播放无需联网。修改文字会重新生成两种声音，成功后才替换旧文件。")
+                        .font(.caption).foregroundStyle(Color.ylctTextSecondary)
+                }.padding(20)
+            }.scrollDismissesKeyboard(.interactively).background(YLCTBackground())
+                .safeAreaInset(edge: .bottom) {
+                    VStack(spacing: 8) {
+                        PrimaryButton(title: library.isGenerating ? "正在生成，请稍候" : library.generationError == nil ? "生成两种声音并保存" : "重试生成并保存", systemImage: "arrow.down.circle") {
+                            editing = false
+                            library.generate(text: text, replacing: phrase?.id) { dismiss() }
+                        }.disabled(library.isGenerating || clean.isEmpty || clean.count > 200)
+                            .accessibilityIdentifier("phrases.generate")
+                        if library.isGenerating { Button("取消生成") { library.cancelGeneration() }.frame(minHeight: 44) }
+                    }.padding(16).background(.regularMaterial)
+                }
+                .navigationTitle(phrase == nil ? "添加常用语" : "修改常用语").navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) { Button("取消") { library.cancelGeneration(); dismiss() } }
+                    ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("完成") { editing = false }.accessibilityIdentifier("phrases.dismiss-keyboard") }
+                }
+        }.tint(.ylctBlue).interactiveDismissDisabled(library.isGenerating)
+            .onChange(of: text) { _, value in library.editorTextChanged(value) }
+            .onDisappear { library.cancelGeneration() }
+    }
+    private func voiceProgress(_ voice: PhraseVoice, ready: Bool) -> some View {
+        HStack {
+            Label("\(voice.label) · \(voice.name)", systemImage: "waveform")
+            Spacer()
+            Label(ready ? "已生成" : "待生成", systemImage: ready ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(ready ? Color.ylctMint : Color.ylctTextSecondary)
+        }.font(.subheadline)
+    }
+}

@@ -5,6 +5,7 @@ struct DialogueView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showSign = false
+    @State private var showCustomPhrases = false
     private var manualText: String {
         get { app.quickSpeechDraft }
         nonmutating set { app.quickSpeechDraft = newValue }
@@ -74,6 +75,7 @@ struct DialogueView: View {
                     }
                     ToolbarItemGroup(placement: .keyboard) { if !listeningMode { Spacer(); Button("完成") { editing = false } } }
                 }
+                .sheet(isPresented: $showCustomPhrases) { CustomPhrasesView().environmentObject(app) }
                 .fullScreenCover(isPresented: $showSign, onDismiss: { app.conversation.setVisible(listeningMode) }) {
                     SignView(showPickupCode: app.dialogueEntry == .pickup).environmentObject(app)
                 }
@@ -109,7 +111,23 @@ struct DialogueView: View {
             HStack {
                 Text("点一句，帮你说").font(.headline).foregroundStyle(Color.ylctText)
                 Spacer()
-                Label("离线可用", systemImage: "checkmark.circle.fill").font(.caption).foregroundStyle(Color.ylctMint)
+                Button { app.conversation.stopAll(); showCustomPhrases = true } label: {
+                    Label("我的常用语", systemImage: "plus.circle").font(.subheadline.weight(.semibold)).frame(minHeight: 44)
+                }.accessibilityIdentifier("phrases.manage")
+            }
+            if !app.customPhrases.phrases.isEmpty {
+                Text("我的常用语 · 离线播放").font(.caption).foregroundStyle(Color.ylctMint)
+                ForEach(app.customPhrases.phrases) { phrase in
+                    Button { app.speak(phrase.text) } label: {
+                        HStack(spacing: 12) {
+                            Image(systemName: "speaker.wave.2.fill").foregroundStyle(Color.ylctBlue)
+                            Text(phrase.text).foregroundStyle(Color.ylctText).multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                        }.font(.body.weight(.medium)).padding(16).frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+                            .background(Color.ylctBlue.opacity(0.07), in: RoundedRectangle(cornerRadius: 18))
+                    }.buttonStyle(PressStyle()).disabled(!app.customPhrases.ready(phrase))
+                        .accessibilityLabel("播报我的常用语：\(phrase.text)")
+                }
             }
             ForEach(suggestions, id: \.self) { text in
                 Button { app.speak(text) } label: {
@@ -258,6 +276,7 @@ private struct FaceToFaceView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
         @State private var confirmClear = false
     @State private var showHelp = false
+    @State private var showCustomPhrases = false
     @State private var showPartnerInput = false
     @State private var presentedMessage: PresentedMessage?
     @State private var followsLatest = true
@@ -345,6 +364,7 @@ private struct FaceToFaceView: View {
             .confirmationDialog("清空消息和未发送的草稿？", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("清空本次对话", role: .destructive) { conversation.clear() }
             } message: { Text("清空后无法恢复。关闭页面仍保留对话；清空或应用进程结束后移除。") }
+            .sheet(isPresented: $showCustomPhrases, onDismiss: { conversation.setVisible(true) }) { CustomPhrasesView().environmentObject(app) }
             .sheet(isPresented: $showPartnerInput, onDismiss: { conversation.setVisible(true) }) {
                 PartnerInputView(text: Binding(get: { conversation.partnerDraft }, set: { conversation.partnerDraft = $0 })) { text in conversation.addTypedResponse(text) }
             }
@@ -450,6 +470,18 @@ private struct FaceToFaceView: View {
                 DisclosureGroup("常用回复", isExpanded: $quickRepliesExpanded) {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
+                            Button {
+                                conversation.stopAll(); conversation.setVisible(false); showCustomPhrases = true
+                            } label: {
+                                Label("我的常用语", systemImage: "plus.circle").font(.subheadline).padding(.horizontal, 12).frame(minHeight: 44)
+                                    .background(Color.ylctBlue.opacity(0.08), in: Capsule())
+                            }.accessibilityIdentifier("phrases.manage")
+                            ForEach(app.customPhrases.phrases) { phrase in
+                                Button { send(phrase.text) } label: {
+                                    Text(phrase.text).font(.subheadline).padding(.horizontal, 12).frame(minHeight: 44)
+                                        .background(Color.ylctBlue.opacity(0.08), in: Capsule())
+                                }.disabled(busy || app.injection.callActive || !app.customPhrases.ready(phrase))
+                            }
                             ForEach(quickReplies, id: \.self) { text in
                                 Button { send(text) } label: {
                                     Text(text).font(.subheadline).padding(.horizontal, 12).frame(minHeight: 44)

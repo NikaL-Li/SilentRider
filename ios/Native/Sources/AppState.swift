@@ -37,6 +37,7 @@ final class AppState: ObservableObject {
     @Published var showLogin = false
 
     let injection = CallInjectionManager()
+    var customPhrases: CustomPhraseLibrary { injection.customPhrases }
     let speech = SpeechRecognizer()
     let location = LocationProvider()
     let conversation: FaceToFaceConversation
@@ -85,6 +86,7 @@ final class AppState: ObservableObject {
             catch { recordError = "本机记录暂时无法读取，原数据已保留。" }
         }
         refreshRecordSummary()
+        customPhrases.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &subscriptions)
         conversation.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &subscriptions)
         // Forward nested ObservableObjects so transcripts, voices and permission status update live.
         injection.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &subscriptions)
