@@ -38,4 +38,4 @@ xcodebuild -project YLCTNative.xcodeproj -scheme YLCTNative \
 
 ## 图片署名
 
-首页离线青岛照片《俯瞰青岛港湾》由王富贵拍摄：[原作](https://www.pexels.com/photo/16154628/) / [Pexels License](https://www.pexels.com/license/)。演示订单为人工排版的虚构数据；教程图片取自模拟器系统设置界面。
+首页离线青岛照片《俯瞰青岛港湾》的照片与摄影者信息见 [Pexels 原作](https://www.pexels.com/photo/16154628/) / [Pexels License](https://www.pexels.com/license/)。演示订单为人工排版的虚构数据；教程图片取自模拟器系统设置界面。

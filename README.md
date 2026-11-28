@@ -60,4 +60,4 @@
 
 - **iOS：** 在 Mac 上打开 `ios/Native/YLCTNative.xcodeproj`，选择 iPhone 模拟器运行。日常演示无需签名或拨真实电话。[真机、在线依赖及测试说明](ios/Native/README.md)
 - **Web：** 在仓库根目录运行 `python3 server.py`，打开 `http://127.0.0.1:8818`。云 OCR、天气、MiMo 需要在服务端配置相应密钥；见[环境配置示例](deploy/ylct.env.example)和[部署手册](docs/Ubuntu部署.md)。
-- **维护：** [贡献指南](CONTRIBUTING.md) · [路线图](ROADMAP.md) · [安全反馈](SECURITY.md) · [MIT 代码许可](LICENSE)。首页青岛照片[摄影署名](ios/Native/README.md#图片署名)。
+- **维护：** [贡献指南](CONTRIBUTING.md) · [路线图](ROADMAP.md) · [安全反馈](SECURITY.md) · [MIT 代码许可](LICENSE)。首页青岛照片[摄影来源](ios/Native/README.md#图片署名)。
