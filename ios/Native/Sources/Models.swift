@@ -1,0 +1,365 @@
+import Foundation
+import Combine
+import CoreLocation
+
+enum YLCTTab: String, CaseIterable, Identifiable {
+    case home = "首页"
+    case records = "记录"
+    case account = "我的"
+    var id: String { rawValue }
+    var icon: String {
+        switch self { case .home: "house.fill"; case .records: "chart.bar.fill"; case .account: "person.crop.circle.fill" }
+    }
+}
+
+enum ServiceMode: String, CaseIterable, Identifiable {
+    case deliver = "送餐"
+    case pickup = "取餐"
+    var id: String { rawValue }
+    var icon: String { self == .deliver ? "bicycle" : "bag.fill" }
+    var subtitle: String { self == .deliver ? "跟顾客、门卫、保安说" : "跟商家说" }
+}
+
+struct AddressDraft {
+    var community = ""
+    var building = ""
+    var room = ""
+    var floor = ""
+    var phone = ""
+    var note = ""
+
+    var summary: String {
+        let buildingText = building.isEmpty ? "" : (building.hasSuffix("栋") || building.hasSuffix("楼") ? building : "\(building)栋")
+        let roomText = room.isEmpty ? "" : (room.hasSuffix("室") ? room : "\(room)室")
+        let floorText = floor.isEmpty ? "" : (floor.hasSuffix("楼") || floor.hasSuffix("层") ? floor : "\(floor)楼")
+        return ([community] + [buildingText, roomText, floorText].filter { !$0.isEmpty && !community.contains($0) })
+            .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.joined(separator: " ")
+    }
+}
+
+struct PickupDraft {
+    var merchant = ""
+    var address = ""
+    var phone = ""
+    var code = ""
+}
+
+struct ForecastDay: Identifiable {
+    let id = UUID()
+    let name: String
+    let range: String
+    let weather: String
+}
+
+struct WeatherState {
+    var city = ""
+    var province = ""
+    var temp = "--"
+    var text = "暂未获取"
+    var humidity = "--"
+    var wind = "风况未知"
+    var tip = "出行注意安全，记得留出休息时间"
+    var isLoaded = false
+    var updatedAt: Date?
+    var days: [ForecastDay] = []
+    var symbol: String {
+        if text.contains("雷") { return "cloud.bolt.rain.fill" }
+        if text.contains("雪") { return "cloud.snow.fill" }
+        if text.contains("雨") { return "cloud.rain.fill" }
+        if text.contains("雾") || text.contains("霾") { return "cloud.fog.fill" }
+        if text.contains("阴") { return "cloud.fill" }
+        if text.contains("云") { return "cloud.sun.fill" }
+        return Calendar.current.component(.hour, from: Date()) >= 18 ? "moon.stars.fill" : "sun.max.fill"
+    }
+}
+
+struct DayRecord: Identifiable {
+    var id: String { date }
+    let label: String
+    let date: String
+    let count: Int
+}
+
+struct CompletedOrder: Codable, Identifiable {
+    let id: UUID
+    let completedAt: Date
+}
+
+struct OrderSummary {
+    let today: Int
+    let week: Int
+    let month: Int
+    let year: Int
+    let days: [DayRecord]
+}
+
+enum OrderHistory {
+    static func summary(_ orders: [CompletedOrder], now: Date = Date(), calendar: Calendar = .current) -> OrderSummary {
+        let start = calendar.startOfDay(for: now)
+        let weekStart = calendar.date(byAdding: .day, value: -6, to: start)!
+        let monthStart = calendar.dateInterval(of: .month, for: now)!.start
+        let yearStart = calendar.dateInterval(of: .year, for: now)!.start
+        let valid = orders.filter { $0.completedAt <= now }
+        let counts = Dictionary(grouping: valid) { calendar.startOfDay(for: $0.completedAt) }.mapValues(\.count)
+        let key = DateFormatter()
+        key.calendar = calendar
+        key.timeZone = calendar.timeZone
+        key.locale = Locale(identifier: "en_US_POSIX")
+        key.dateFormat = "yyyy-MM-dd"
+        let label = DateFormatter()
+        label.calendar = calendar
+        label.timeZone = calendar.timeZone
+        label.locale = Locale(identifier: "zh_CN")
+        label.dateFormat = "M月d日"
+        let days = (0..<30).map { offset -> DayRecord in
+            let day = calendar.date(byAdding: .day, value: -offset, to: start)!
+            return DayRecord(label: offset == 0 ? "今天" : offset == 1 ? "昨天" : label.string(from: day), date: key.string(from: day), count: counts[day, default: 0])
+        }
+        return OrderSummary(today: counts[start, default: 0],
+                            week: valid.filter { $0.completedAt >= weekStart }.count,
+                            month: valid.filter { $0.completedAt >= monthStart }.count,
+                            year: valid.filter { $0.completedAt >= yearStart }.count, days: days)
+    }
+}
+
+// Only explicit field markers may populate room/code fields. A phone number is never a room.
+enum ScreenshotParser {
+    static func match(_ pattern: String, in text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let result = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+        let range = result.numberOfRanges > 1 ? result.range(at: 1) : result.range
+        guard let swiftRange = Range(range, in: text) else { return nil }
+        return String(text[swiftRange])
+    }
+    static func address(_ text: String) -> AddressDraft {
+        var result = AddressDraft()
+        let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        result.phone = match(#"(?<![0-9])1[3-9][0-9]{9}(?![0-9])"#, in: text) ?? ""
+        result.floor = match(#"(?<![0-9])([0-9]{1,2})\s*(?:楼(?!栋)|层)"#, in: text) ?? ""
+        result.room = match(#"(?<![0-9])([0-9]{2,5})\s*(?:室|房)(?!号)"#, in: text)
+            ?? match(#"房号[：:\s]*([A-Za-z]?[0-9]{2,5})(?![0-9])"#, in: text) ?? ""
+        result.building = match(#"([A-Za-z0-9一二三四五六七八九十]+)\s*(?:栋|幢|号楼)"#, in: text) ?? ""
+        result.community = lines.first(where: { line in
+            ["小区", "公寓", "花园", "大厦", "路", "街"].contains(where: line.contains)
+        }) ?? ""
+        return result
+    }
+    static func pickup(_ text: String) -> PickupDraft {
+        var result = PickupDraft()
+        let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        result.phone = match(#"(?<![0-9])1[3-9][0-9]{9}(?![0-9])"#, in: text)
+            ?? match(#"(?:手机尾号|手机号尾号|尾号)[：:\s]*([0-9]{4})(?![0-9])"#, in: text) ?? ""
+        result.code = match(#"(?:取餐码|取餐号|取货码)[：:#＃\s]*([A-Za-z0-9-]{1,12})(?![A-Za-z0-9-])"#, in: text) ?? ""
+        result.merchant = lines.first { line in ["店", "餐厅", "咖啡", "餐馆"].contains(where: line.contains) } ?? ""
+        result.address = lines.first { line in ["路", "街", "巷"].contains(where: line.contains) } ?? ""
+        return result
+    }
+}
+
+struct GeoResponseDTO: Decodable {
+    let ok: Bool?
+    let city: String?
+    let province: String?
+    let weather: WeatherDTO?
+}
+
+struct WeatherDTO: Decodable {
+    let temp: String?
+    let text: String?
+    let humidity: String?
+    let wind: String?
+    let forecast: [ForecastDTO]?
+}
+
+struct ForecastDTO: Decodable {
+    let dayWeather: String?
+    let nightWeather: String?
+    let dayTemp: String?
+    let nightTemp: String?
+}
+
+struct UserDTO: Decodable {
+    let id: Int
+    let phone: String
+    let nickname: String?
+}
+
+struct LoginResponseDTO: Decodable {
+    let user: UserDTO?
+    let error: String?
+}
+
+struct WallpapersDTO: Decodable {
+    let day: String?
+    let images: [WallpaperDTO]?
+}
+
+struct WallpapersResult {
+    let day: String
+    let urls: [URL]
+}
+
+struct WallpaperDTO: Decodable {
+    let url: String?
+}
+
+struct OCRResponseDTO: Decodable {
+    let text: String?
+    let engine: String?
+}
+
+enum BackendError: LocalizedError {
+    case badStatus(Int)
+    case decode
+    case empty
+    case unavailable
+
+    var errorDescription: String? {
+        switch self {
+        case .badStatus(let code): "服务返回 \(code)"
+        case .decode: "返回数据无法解析"
+        case .empty: "没有识别到文字，请选择清晰的订单截图"
+        case .unavailable: "识别服务暂时不可用，请稍后重试或手动填写"
+        }
+    }
+}
+
+struct BackendClient {
+    static let baseURL = URL(string: "https://ylct.lzc2006.cn")!
+
+    static func geo(lat: Double? = nil, lng: Double? = nil) async throws -> GeoResponseDTO {
+        var components = URLComponents(url: baseURL.appending(path: "/api/geo"), resolvingAgainstBaseURL: false)!
+        if let lat, let lng {
+            components.queryItems = [
+                URLQueryItem(name: "lat", value: String(lat)),
+                URLQueryItem(name: "lng", value: String(lng))
+            ]
+        }
+        let (data, response) = try await URLSession.shared.data(from: components.url!)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw BackendError.badStatus((response as? HTTPURLResponse)?.statusCode ?? 0)
+        }
+        return try JSONDecoder().decode(GeoResponseDTO.self, from: data)
+    }
+
+    static func wallpapers(city: String) async throws -> WallpapersResult {
+        var components = URLComponents(url: baseURL.appending(path: "/api/wallpapers"), resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "city", value: city)]
+        let (data, response) = try await URLSession.shared.data(from: components.url!)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw BackendError.badStatus((response as? HTTPURLResponse)?.statusCode ?? 0)
+        }
+        let dto = try JSONDecoder().decode(WallpapersDTO.self, from: data)
+        let urls = (dto.images ?? []).compactMap { item -> URL? in
+            guard let raw = item.url else { return nil }
+            return URL(string: raw, relativeTo: baseURL)?.absoluteURL
+        }
+        return WallpapersResult(day: dto.day ?? "", urls: urls)
+    }
+
+    static func login(phone: String, password: String) async throws -> UserDTO {
+        var request = URLRequest(url: baseURL.appending(path: "/api/auth/login"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "phone": phone,
+            "password": password,
+            "remember": true
+        ])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw BackendError.decode }
+        if !(200..<300).contains(http.statusCode) {
+            let dto = try? JSONDecoder().decode(LoginResponseDTO.self, from: data)
+            throw NSError(domain: "YLCT", code: http.statusCode, userInfo: [
+                NSLocalizedDescriptionKey: http.statusCode == 429 ? "操作太频繁，请稍后再试" : http.statusCode >= 500 ? "登录服务暂时不可用，请稍后重试" : dto?.error ?? "手机号或密码不正确"
+            ])
+        }
+        let dto = try JSONDecoder().decode(LoginResponseDTO.self, from: data)
+        guard let user = dto.user else { throw BackendError.decode }
+        return user
+    }
+
+    static func currentUser() async throws -> UserDTO? {
+        var request = URLRequest(url: baseURL.appending(path: "/api/auth/me"))
+        request.timeoutInterval = 15
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw BackendError.decode }
+        if http.statusCode == 401 { return nil }
+        guard (200..<300).contains(http.statusCode) else { throw BackendError.badStatus(http.statusCode) }
+        return try JSONDecoder().decode(LoginResponseDTO.self, from: data).user
+    }
+
+    static func logout() async throws {
+        var request = URLRequest(url: baseURL.appending(path: "/api/auth/logout"))
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        let (_, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw BackendError.badStatus((response as? HTTPURLResponse)?.statusCode ?? 0)
+        }
+        for cookie in HTTPCookieStorage.shared.cookies(for: baseURL) ?? [] { HTTPCookieStorage.shared.deleteCookie(cookie) }
+    }
+
+    static func ocr(imageData: Data) async throws -> String {
+        var request = URLRequest(url: baseURL.appending(path: "/api/ocr"))
+        request.httpMethod = "POST"
+        request.setValue("image/jpeg", forHTTPHeaderField: "Content-Type")
+        request.httpBody = imageData
+        request.timeoutInterval = 30
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw BackendError.decode }
+        if http.statusCode == 503 { throw BackendError.unavailable }
+        guard (200..<300).contains(http.statusCode) else { throw BackendError.badStatus(http.statusCode) }
+        let dto = try JSONDecoder().decode(OCRResponseDTO.self, from: data)
+        let text = (dto.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw BackendError.empty }
+        return text
+    }
+}
+
+final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDelegate {
+    @Published var coordinate: CLLocationCoordinate2D?
+    @Published var status = "未请求"
+
+    private let manager = CLLocationManager()
+
+    override init() {
+        super.init()
+        manager.delegate = self
+        manager.desiredAccuracy = kCLLocationAccuracyKilometer
+    }
+
+    func request() {
+        switch manager.authorizationStatus {
+        case .notDetermined: manager.requestWhenInUseAuthorization()
+        case .authorizedAlways, .authorizedWhenInUse: manager.requestLocation(); status = "定位中"
+        default: status = "未授权"
+        }
+    }
+
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+        switch manager.authorizationStatus {
+        case .authorizedWhenInUse, .authorizedAlways:
+            status = "已授权"
+            manager.requestLocation()
+        case .denied, .restricted:
+            status = "未授权"
+        case .notDetermined:
+            status = "等待授权"
+        @unknown default:
+            status = "未知"
+        }
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard let location = locations.last else { return }
+        coordinate = location.coordinate
+        status = "已定位"
+        manager.stopUpdatingLocation()
+    }
+
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        status = "定位失败"
+    }
+}

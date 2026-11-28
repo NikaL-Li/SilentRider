@@ -1,10 +1,10 @@
 import SwiftUI
 
 @main
-struct YLCTCallApp: App {
+struct YLCTNativeApp: App {
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            RootView()
         }
     }
 }
