@@ -43,6 +43,13 @@
 		FDF5EFC7B4AF3913FD5D10EB /* LoginSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 805B4224B7366E9458215315 /* LoginSheet.swift */; };
 		CF2200000000000000000001 /* CustomPhrases.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF1100000000000000000001 /* CustomPhrases.swift */; };
 		CF2200000000000000000002 /* CustomPhrasesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF1100000000000000000002 /* CustomPhrasesView.swift */; };
+		B11000000000000000000002 /* LocalSpeechAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = B11000000000000000000001 /* LocalSpeechAudio.swift */; };
+		B5151A9EB56E0C944013B600 /* preset_face_repeat_f.wav in Resources */ = {isa = PBXBuildFile; fileRef = E26D4F6C1F4A25A8B52F3E12 /* preset_face_repeat_f.wav */; };
+		A8D7AF43A178E48EF5EF3075 /* preset_face_repeat_m.wav in Resources */ = {isa = PBXBuildFile; fileRef = DCBD09427A4B5CE569C127BE /* preset_face_repeat_m.wav */; };
+		A284C884399AA1CF8ED0812C /* preset_face_wait_f.wav in Resources */ = {isa = PBXBuildFile; fileRef = D018381A61C30FA738A2A1EE /* preset_face_wait_f.wav */; };
+		9C5D0A353B22F5794D5473A8 /* preset_face_wait_m.wav in Resources */ = {isa = PBXBuildFile; fileRef = 16BECD0EF2713ABE5019143F /* preset_face_wait_m.wav */; };
+		7B1CF0D02E750F9F939A147A /* preset_face_thanks_f.wav in Resources */ = {isa = PBXBuildFile; fileRef = 478F66F24FBAE36EAF105A41 /* preset_face_thanks_f.wav */; };
+		C9AB34E1635F5FA737C782BA /* preset_face_thanks_m.wav in Resources */ = {isa = PBXBuildFile; fileRef = 28F039B778032FA47CE99A39 /* preset_face_thanks_m.wav */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -83,6 +90,13 @@
 		FD50C86BFB86ABF276EB5DBF /* RecordsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordsView.swift; sourceTree = "<group>"; };
 		CF1100000000000000000001 /* CustomPhrases.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomPhrases.swift; sourceTree = "<group>"; };
 		CF1100000000000000000002 /* CustomPhrasesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CustomPhrasesView.swift; sourceTree = "<group>"; };
+		B11000000000000000000001 /* LocalSpeechAudio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSpeechAudio.swift; sourceTree = "<group>"; };
+		E26D4F6C1F4A25A8B52F3E12 /* preset_face_repeat_f.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = preset_face_repeat_f.wav; sourceTree = "<group>"; };
+		DCBD09427A4B5CE569C127BE /* preset_face_repeat_m.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = preset_face_repeat_m.wav; sourceTree = "<group>"; };
+		D018381A61C30FA738A2A1EE /* preset_face_wait_f.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = preset_face_wait_f.wav; sourceTree = "<group>"; };
+		16BECD0EF2713ABE5019143F /* preset_face_wait_m.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = preset_face_wait_m.wav; sourceTree = "<group>"; };
+		478F66F24FBAE36EAF105A41 /* preset_face_thanks_f.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = preset_face_thanks_f.wav; sourceTree = "<group>"; };
+		28F039B778032FA47CE99A39 /* preset_face_thanks_m.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = preset_face_thanks_m.wav; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXGroup section */
@@ -94,6 +108,7 @@
 				49232C148F8698F4D9535D23 /* AccountView.swift */,
 				17FE001E156AA08473A3A721 /* AppState.swift */,
 				F857A7E3232C933F1B30727C /* CallInjection.swift */,
+				B11000000000000000000001 /* LocalSpeechAudio.swift */,
 				9B71ADE5F0C4515608E91D49 /* DialogueView.swift */,
 				5320DE25B111C299A166F7C2 /* HeroWallpaper.swift */,
 				2866B9FB2AF208729888E58A /* HomeView.swift */,
@@ -144,6 +159,12 @@
 		F9791CE1EC606A2A5B418478 /* Presets */ = {
 			isa = PBXGroup;
 			children = (
+				E26D4F6C1F4A25A8B52F3E12 /* preset_face_repeat_f.wav */,
+				DCBD09427A4B5CE569C127BE /* preset_face_repeat_m.wav */,
+				D018381A61C30FA738A2A1EE /* preset_face_wait_f.wav */,
+				16BECD0EF2713ABE5019143F /* preset_face_wait_m.wav */,
+				478F66F24FBAE36EAF105A41 /* preset_face_thanks_f.wav */,
+				28F039B778032FA47CE99A39 /* preset_face_thanks_m.wav */,
 				57DE8C651BE79AEDF24C0745 /* preset_deaf_f.wav */,
 				B55FB077E872E13462D6A24F /* preset_deaf_m.wav */,
 				B486415417AA87DB2A6CDB56 /* preset_door_f.wav */,
@@ -222,6 +243,12 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B5151A9EB56E0C944013B600 /* preset_face_repeat_f.wav in Resources */,
+				A8D7AF43A178E48EF5EF3075 /* preset_face_repeat_m.wav in Resources */,
+				A284C884399AA1CF8ED0812C /* preset_face_wait_f.wav in Resources */,
+				9C5D0A353B22F5794D5473A8 /* preset_face_wait_m.wav in Resources */,
+				7B1CF0D02E750F9F939A147A /* preset_face_thanks_f.wav in Resources */,
+				C9AB34E1635F5FA737C782BA /* preset_face_thanks_m.wav in Resources */,
 				1B887AC3127C74D9AD393E36 /* hero_fallback.jpg in Resources */,
 				7078E4489067EBDABDDB12BF /* preset_deaf_f.wav in Resources */,
 				D7AA42880E38E12135CC415B /* preset_deaf_m.wav in Resources */,
@@ -252,6 +279,7 @@
 				CF2200000000000000000002 /* CustomPhrasesView.swift in Sources */,
 				CF2200000000000000000001 /* CustomPhrases.swift in Sources */,
 				71EEEE16F60C5EFBF1C3795E /* CallInjection.swift in Sources */,
+				B11000000000000000000002 /* LocalSpeechAudio.swift in Sources */,
 				59A30FF3A4A2C853F34B7AD1 /* DialogueView.swift in Sources */,
 				4A28BD9A177D31319FDCAD48 /* HeroWallpaper.swift in Sources */,
 				BFC3CEA5EC7F2B9CAE406FEA /* HomeView.swift in Sources */,

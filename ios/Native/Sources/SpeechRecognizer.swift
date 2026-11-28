@@ -222,12 +222,12 @@ final class FaceToFaceConversation: ObservableObject {
         pause()
         playback.stopSpeaking()
     }
-    func send(_ text: String, clearDraft: Bool = false) {
+    func send(_ text: String, clearDraft: Bool = false, shortcutID: String? = nil) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
         // Commit the live incoming line before appending the reply.
         speech.stop()
-        guard let messageID = log.send(clean) else { return }
+        guard let messageID = log.send(clean, shortcutID: shortcutID) else { return }
         if clearDraft { log.draft = "" }
         playMessage(messageID)
     }
@@ -240,9 +240,13 @@ final class FaceToFaceConversation: ObservableObject {
         notice = ""
         let attemptID = UUID()
         log.beginPlayback(messageID: id, attemptID: attemptID)
-        // Face-to-face needs immediate, offline-capable replies. Cloud TTS remains
-        // available in quick speech, but typed conversation replies stay on device.
-        playback.speak(message.text, preferLocal: true, attemptID: attemptID)
+        switch message.speechRoute {
+        case .system:
+            // Typed replies must start directly, even if their text matches a preset.
+            playback.speak(message.text, usePreset: false, preferLocal: true, attemptID: attemptID)
+        case .mimoShortcut:
+            playback.speak(message.text, attemptID: attemptID, sourceID: message.shortcutID)
+        }
     }
     func addTypedResponse(_ text: String) {
         pause()

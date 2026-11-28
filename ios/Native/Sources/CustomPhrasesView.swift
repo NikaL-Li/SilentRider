@@ -9,6 +9,8 @@ struct CustomPhrasesView: View {
     @State private var confirmDelete = false
     @State private var previewed = false
     @State private var showOrder = false
+    @State private var pendingSuccess: String?
+    @State private var successMessage: String?
     private var library: CustomPhraseLibrary { app.customPhrases }
 
     var body: some View {
@@ -87,16 +89,37 @@ struct CustomPhrasesView: View {
                             .disabled(library.loadError != nil).accessibilityIdentifier("phrases.sort")
                     }
                 }
-                .sheet(isPresented: $showEditor) { CustomPhraseEditor(phrase: editingPhrase).environmentObject(app) }
+                .sheet(isPresented: $showEditor, onDismiss: {
+                    if let message = pendingSuccess { successMessage = message; pendingSuccess = nil }
+                }) {
+                    CustomPhraseEditor(phrase: editingPhrase) {
+                        pendingSuccess = editingPhrase == nil ? "添加成功" : "修改成功"
+                    }.environmentObject(app)
+                }
                 .sheet(isPresented: $showOrder) { PhraseOrderView(library: library) }
                 .alert("删除这句常用语？", isPresented: $confirmDelete, presenting: deletingPhrase) { phrase in
                     Button("删除", role: .destructive) { app.injection.stopSpeaking(); library.delete(phrase) }
                     Button("取消", role: .cancel) {}
                 } message: { phrase in Text("\(phrase.text)\n会同时移除本机的男、女声文件。") }
+                .overlay(alignment: .top) {
+                    if let successMessage {
+                        Label("\(successMessage) · 男女声已保存", systemImage: "checkmark.circle.fill")
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(Color.ylctMint)
+                            .padding(.horizontal, 16).padding(.vertical, 12)
+                            .background(.regularMaterial, in: Capsule()).padding(.top, 8)
+                            .accessibilityIdentifier("phrases.saved-toast").allowsHitTesting(false)
+                    }
+                }
+                .task(id: successMessage) {
+                    guard successMessage != nil else { return }
+                    do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                    successMessage = nil
+                }
         }.tint(.ylctBlue).onDisappear { app.injection.stopSpeaking() }
     }
     private func openEditor(_ phrase: CustomPhrase?) {
-        app.injection.stopSpeaking(); library.prepareEditor(); editingPhrase = phrase; showEditor = true
+        app.injection.stopSpeaking(); previewed = false; successMessage = nil; pendingSuccess = nil
+        library.prepareEditor(); editingPhrase = phrase; showEditor = true
     }
     private func previewButton(_ phrase: CustomPhrase, voice: PhraseVoice) -> some View {
         let sourceID = "preview.\(phrase.id.uuidString).\(voice.rawValue)"
@@ -165,7 +188,10 @@ private struct CustomPhraseEditor: View {
     @State private var text: String
     @FocusState private var editing: Bool
     let phrase: CustomPhrase?
-    init(phrase: CustomPhrase?) { self.phrase = phrase; _text = State(initialValue: phrase?.text ?? "") }
+    let onSaved: () -> Void
+    init(phrase: CustomPhrase?, onSaved: @escaping () -> Void) {
+        self.phrase = phrase; self.onSaved = onSaved; _text = State(initialValue: phrase?.text ?? "")
+    }
     private var library: CustomPhraseLibrary { app.customPhrases }
     private var clean: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
     var body: some View {
@@ -180,7 +206,7 @@ private struct CustomPhraseEditor: View {
                     VStack(alignment: .leading, spacing: 14) {
                         voiceProgress(.female, ready: library.femaleReady)
                         voiceProgress(.male, ready: library.maleReady)
-                        Text("两种声音都生成成功才保存。切换男声、女声时直接读取对应的本机文件。")
+                        Text("点添加后立即生成并保存男女声，不会自动播放。两种声音都保存成功才会提示添加成功。")
                             .font(.caption).foregroundStyle(Color.ylctTextSecondary)
                     }.ylctCard(padding: 16)
                     if !library.progress.isEmpty {
@@ -196,9 +222,9 @@ private struct CustomPhraseEditor: View {
             }.scrollDismissesKeyboard(.interactively).background(YLCTBackground())
                 .safeAreaInset(edge: .bottom) {
                     VStack(spacing: 8) {
-                        PrimaryButton(title: library.isGenerating ? "正在生成，请稍候" : library.generationError == nil ? "生成两种声音并保存" : "重试生成并保存", systemImage: "arrow.down.circle") {
+                        PrimaryButton(title: library.isGenerating ? "正在生成并保存…" : library.generationError != nil ? "重试添加" : phrase == nil ? "添加" : "保存修改", systemImage: "checkmark") {
                             editing = false
-                            library.generate(text: text, replacing: phrase?.id) { dismiss() }
+                            library.generate(text: text, replacing: phrase?.id) { onSaved(); dismiss() }
                         }.disabled(library.isGenerating || clean.isEmpty || clean.count > 200)
                             .accessibilityIdentifier("phrases.generate")
                         if library.isGenerating { Button("取消生成") { library.cancelGeneration() }.frame(minHeight: 44) }

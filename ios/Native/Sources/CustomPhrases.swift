@@ -25,6 +25,26 @@ enum PhraseVoice: String, CaseIterable {
     var label: String { self == .female ? "女声" : "男声" }
 }
 
+// Every fixed built-in reply ships with both MiMo voices. Runtime playback must
+// never generate or download these files, including on a fresh offline install.
+enum BundledReplyAudio {
+    static let files: [String: String] = [
+        "餐放门口了，麻烦您取一下": "preset_door",
+        "我在小区门口，马上到": "preset_gate",
+        "我拍张照给您确认": "preset_photo",
+        "电梯需要刷卡，能帮我按一下吗": "preset_elevator",
+        "放门口鞋柜上了，谢谢": "preset_shoe",
+        "我是听障骑手，请用文字沟通": "preset_deaf",
+        "我是听障骑手，请用文字和我沟通，谢谢。": "preset_sign",
+        "请再说一遍，慢一点，谢谢。": "preset_face_repeat",
+        "请稍等，我正在打字。": "preset_face_wait",
+        "好的，谢谢！": "preset_face_thanks"
+    ]
+    static func resourceName(text: String, voice: PhraseVoice) -> String? {
+        files[text].map { "\($0)_\(voice == .male ? "m" : "f")" }
+    }
+}
+
 enum CustomPhraseError: LocalizedError {
     case empty, tooLong, duplicate, invalidAudio, mimoUnavailable, unreadableLibrary, invalidOrder, unreadableOrder
     var errorDescription: String? {

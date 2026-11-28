@@ -46,7 +46,7 @@ final class CallInjectionManager: NSObject, ObservableObject {
     @Published var statusText = "未检查通话注入"
     @Published var lastSpoken = ""
     @Published var voiceGender = "female"
-    @Published var voiceStatus = "云端 TTS"
+    @Published var voiceStatus = "语音播报"
     @Published var autoInjection: Bool = true
     @Published private(set) var playback = PlaybackSnapshot()
     @Published private(set) var outputNotice = ""
@@ -56,20 +56,9 @@ final class CallInjectionManager: NSObject, ObservableObject {
 
     let customPhrases = CustomPhraseLibrary()
     private let synthesizer = AVSpeechSynthesizer()
-    private var audioPlayer: AVAudioPlayer?
     private var presetPlayer: AVAudioPlayer?
     let playbackClock = PlaybackProgressClock()
 
-    private static let presetFiles: [String: String] = [
-        "餐放门口了，麻烦您取一下": "preset_door",
-        "我在小区门口，马上到": "preset_gate",
-        "我拍张照给您确认": "preset_photo",
-        "电梯需要刷卡，能帮我按一下吗": "preset_elevator",
-        "放门口鞋柜上了，谢谢": "preset_shoe",
-        "我是听障骑手，请用文字沟通": "preset_deaf",
-        "我是听障骑手，请用文字和我沟通，谢谢。": "preset_sign"
-    ]
-    private var ttsTask: Task<Void, Never>?
     private var speechGeneration = 0
     private var capabilityObserver: NSObjectProtocol?
     private var mediaResetObserver: NSObjectProtocol?
@@ -221,49 +210,15 @@ final class CallInjectionManager: NSObject, ObservableObject {
         }
         if injectionEnabled { applyInjectionMode() }
         lastSpoken = clean
+        if preferLocal { speakLocal(clean, generation: generation); return }
         if usePreset, let phrase = customPhrases.phrase(matching: clean) {
             playCustomPhrase(phrase, gender: voiceOverride ?? voiceGender)
             return
         }
-        if usePreset, playPreset(clean) { return }
-        if preferLocal { speakLocal(clean, generation: generation); return }
-        print("[YLCT] speak injection=\(injectionEnabled) call=\(callActive) voice=\(voiceName) gen=\(generation)")
-        lastSpoken = clean
-
-        let voice = voiceName
-        ttsTask = Task { [weak self] in
-            do {
-                let data = try await Self.fetchCloudTTS(text: clean, voice: voice)
-                guard !Task.isCancelled else { return }
-                await MainActor.run {
-                    guard let self, self.speechGeneration == generation else { return }
-                    self.playCloudAudio(data, text: clean, generation: generation)
-                }
-            } catch {
-                guard !Task.isCancelled else { return }
-                print("[YLCT] cloud TTS failed: \(error.localizedDescription)")
-                await MainActor.run {
-                    guard let self, self.speechGeneration == generation else { return }
-                    self.speakLocal(clean, generation: generation)
-                }
-            }
-        }
-    }
-
-    private static func fetchCloudTTS(text: String, voice: String) async throws -> Data {
-        var components = URLComponents(string: "https://ylct.lzc2006.cn/api/tts")!
-        components.queryItems = [
-            URLQueryItem(name: "text", value: text),
-            URLQueryItem(name: "voice", value: voice)
-        ]
-        var request = URLRequest(url: components.url!)
-        request.timeoutInterval = 10
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw BackendError.badStatus((response as? HTTPURLResponse)?.statusCode ?? 0)
-        }
-        guard data.count > 1000 else { throw BackendError.empty }
-        return data
+        if usePreset, playPreset(clean, voice: PhraseVoice(rawValue: voiceOverride ?? voiceGender) ?? .female) { return }
+        // Only adding/editing a saved phrase may call MiMo. Typed replies and
+        // variable order details use immediate native speech in either mode.
+        speakLocal(clean, generation: generation)
     }
 
     private func playCustomPhrase(_ phrase: CustomPhrase, gender: String) {
@@ -285,47 +240,26 @@ final class CallInjectionManager: NSObject, ObservableObject {
         }
     }
 
-    private func playPreset(_ text: String) -> Bool {
-        guard let base = Self.presetFiles[text] else { return false }
-        let suffix = voiceGender == "male" ? "m" : "f"
-        guard let url = Bundle.main.url(forResource: "\(base)_\(suffix)", withExtension: "wav") else {
-            print("[YLCT] preset missing", base, suffix)
-            return false
-        }
+    private func playPreset(_ text: String, voice: PhraseVoice) -> Bool {
+        guard let resource = BundledReplyAudio.resourceName(text: text, voice: voice) else { return false }
         do {
+            guard let url = Bundle.main.url(forResource: resource, withExtension: "wav") else { throw CustomPhraseError.invalidAudio }
             let player = try AVAudioPlayer(contentsOf: url)
             player.volume = 1.0
             player.delegate = self
             player.prepareToPlay()
             presetPlayer = player
-            guard player.play() else { presetPlayer = nil; return false }
+            guard player.play() else { throw CustomPhraseError.invalidAudio }
             beginProgressTracking(player: player)
-            voiceStatus = "静态 · \(voiceName)"
-            print("[YLCT] playing static preset", base, suffix)
-            return true
+            voiceStatus = "内置 MiMo · \(voice.name)"
         } catch {
-            print("[YLCT] preset play failed: \(error.localizedDescription)")
-            return false
+            presetPlayer = nil
+            playback.phase = .failed
+            outputNotice = "内置语音文件无法播放，请更新 App 后重试。你也可以直接打字播报。"
         }
-    }
-
-    private func playCloudAudio(_ data: Data, text: String, generation: Int) {
-        guard generation == speechGeneration else { return }
-        do {
-            audioPlayer?.stop()
-            let player = try AVAudioPlayer(data: data)
-            player.volume = 1.0
-            player.delegate = self
-            player.prepareToPlay()
-            audioPlayer = player
-            guard player.play() else { audioPlayer = nil; speakLocal(text, generation: generation); return }
-            beginProgressTracking(player: player)
-            voiceStatus = "云端 · \(voiceName)"
-            print("[YLCT] playing MiMo cloud audio")
-        } catch {
-            print("[YLCT] AVAudioPlayer failed: \(error.localizedDescription)")
-            speakLocal(text, generation: generation)
-        }
+        // A broken bundled resource is an app problem, never a reason to make
+        // the user generate a built-in reply or silently switch its voice.
+        return true
     }
 
     private func speakLocal(_ text: String, generation: Int? = nil) {
@@ -335,19 +269,16 @@ final class CallInjectionManager: NSObject, ObservableObject {
         let utterance = AVSpeechUtterance(string: text)
         guard let voice = preferredVoice() else { playback.phase = .failed; return }
         utterance.voice = voice
-        currentUtterance = utterance
         utterance.rate = 0.48
         utterance.volume = 1.0
+        // Start native speech immediately. Never wait to render the entire reply.
+        currentUtterance = utterance
         synthesizer.speak(utterance)
     }
 
     func stopSpeaking() {
         let stopped = playback.phase.isBusy ? playbackClock.finish(.stopped, fallback: playback) : nil
         speechGeneration += 1
-        ttsTask?.cancel()
-        ttsTask = nil
-        audioPlayer?.stop()
-        audioPlayer = nil
         presetPlayer?.stop()
         presetPlayer = nil
         currentUtterance = nil
@@ -383,9 +314,8 @@ final class CallInjectionManager: NSObject, ObservableObject {
     }
 
     private func finishPlayer(_ player: AVAudioPlayer, success: Bool) {
-        guard player === audioPlayer || player === presetPlayer else { return }
+        guard player === presetPlayer else { return }
         finishProgress(success: success)
-        audioPlayer = nil
         presetPlayer = nil
     }
 
@@ -402,7 +332,12 @@ final class CallInjectionManager: NSObject, ObservableObject {
     private func preferredVoice() -> AVSpeechSynthesisVoice? {
         let all = AVSpeechSynthesisVoice.speechVoices()
         let zhVoices = all.filter { $0.language == "zh-CN" }
-        return zhVoices.first(where: { $0.quality == .premium })
+        let selectedGender: AVSpeechSynthesisVoiceGender = voiceGender == "male" ? .male : .female
+        let matching = zhVoices.filter { $0.gender == selectedGender }
+        return matching.first(where: { $0.quality == .premium })
+            ?? matching.first(where: { $0.quality == .enhanced })
+            ?? matching.first
+            ?? zhVoices.first(where: { $0.quality == .premium })
             ?? zhVoices.first(where: { $0.quality == .enhanced })
             ?? zhVoices.first
             ?? AVSpeechSynthesisVoice(language: "zh-CN")

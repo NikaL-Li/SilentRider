@@ -156,7 +156,7 @@ struct DialogueView: View {
                     if snapshot?.phase.isBusy == true { app.injection.stopSpeaking() }
                     else { app.speak(pickupSentence, usePreset: false, sourceID: "pickup") }
                 } label: {
-                    Label("播报取餐信息 · 需联网", systemImage: snapshot?.phase.isBusy == true ? "stop.fill" : "speaker.wave.2")
+                    Label("播报取餐信息 · 系统语音", systemImage: snapshot?.phase.isBusy == true ? "stop.fill" : "speaker.wave.2")
                         .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                         .padding(10).playbackFill(snapshot, radius: 12)
                 }.foregroundStyle(Color.ylctBlue)
@@ -245,7 +245,7 @@ struct DialogueView: View {
             layout {
                 Text("自己打字，替你说").font(.caption.weight(.semibold))
                 if !typeSize.isAccessibilitySize { Spacer() }
-                Text("需联网，失败时尝试系统语音").font(.caption2)
+                Text("系统语音 · 输入后直接播报").font(.caption2)
             }.foregroundStyle(Color.ylctTextSecondary)
             HStack(alignment: .bottom, spacing: 10) {
                 TextField("输入想说的话…", text: Binding(get: { manualText }, set: { manualText = $0 }), axis: .vertical)
@@ -327,13 +327,12 @@ private struct PresentedMessage: Identifiable {
 private struct FaceToFaceView: View {
     @EnvironmentObject private var app: AppState
     @Environment(\.dynamicTypeSize) private var typeSize
-        @State private var confirmClear = false
+    @State private var confirmClear = false
     @State private var showHelp = false
     @State private var showCustomPhrases = false
     @State private var showPartnerInput = false
     @State private var presentedMessage: PresentedMessage?
     @State private var followsLatest = true
-    @State private var quickRepliesExpanded = false
     @FocusState private var editing: Bool
     private var conversation: FaceToFaceConversation { app.conversation }
     private var draft: Binding<String> { Binding(get: { conversation.log.draft }, set: { conversation.log.draft = $0 }) }
@@ -425,7 +424,7 @@ private struct FaceToFaceView: View {
                 MessageDisplayView(text: message.text)
             }
             .alert("面对面沟通说明", isPresented: $showHelp) { Button("知道了", role: .cancel) {} } message: {
-                Text("点「开始听」后，对方的话实时转成文字。输入回复点「播报」，麦克风会暂停；播完后继续听。\n\n播报结束不等于对方听清，请当面确认。转写可能有误，门牌、金额、取餐码请再次核对。\n\n本次消息只留在内存，不保存录音。设备支持时使用本机识别，否则由系统语音服务处理。面对面回复使用本机语音。")
+                Text("点「开始听」后，对方的话实时转成文字。输入回复点「播报」，使用系统语音直接说出；麦克风会暂停，播完后继续听。\n\n常用回复始终显示在输入框上方，左右滑动查看更多。自带回复的 MiMo 男女声已随 App 安装，无需联网。自定义回复在添加时生成并保存两种声音，之后离线播放。取餐码等每单不同的信息使用系统语音。\n\n播报结束不等于对方听清，请当面确认。转写可能有误，门牌、金额、取餐码请再次核对。\n\n本次消息只留在内存，不保存录音。设备支持时使用本机识别，否则由系统语音服务处理。")
             }
             .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("收起键盘") { editing = false } } }
             .onAppear { app.injection.refreshOutputNotice() }
@@ -443,7 +442,11 @@ private struct FaceToFaceView: View {
             Label("点「开始听」，把手机靠近对方", systemImage: "mic")
             Label("看到文字后，在下方输入回复", systemImage: "keyboard")
             Label("点「播报」，若已开始听则自动接着听", systemImage: "arrow.triangle.2.circlepath")
-            Button { send("我是听障骑手，请用文字沟通") } label: {
+            Button {
+                let shortcut = PhraseShortcut.builtIn("我是听障骑手，请用文字沟通")
+                followsLatest = true
+                conversation.send(shortcut.text, shortcutID: shortcut.id)
+            } label: {
                 Label("先介绍自己", systemImage: "speaker.wave.2").font(.headline).frame(maxWidth: .infinity, minHeight: 48)
                     .background(Color.ylctBlue.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
             }
@@ -525,19 +528,23 @@ private struct FaceToFaceView: View {
                 }
             }
             }
-            if !editing {
-                DisclosureGroup("常用回复", isExpanded: $quickRepliesExpanded) {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text("常用回复").font(.caption.weight(.semibold))
+                    Text("· 离线可用").font(.caption2)
+                    Spacer()
+                    Button {
+                        conversation.stopAll(); conversation.setVisible(false); showCustomPhrases = true
+                    } label: {
+                        Label("管理", systemImage: "slider.horizontal.3").font(.caption.weight(.semibold))
+                            .frame(minWidth: 60, minHeight: 44)
+                    }.accessibilityLabel("管理常用回复").accessibilityIdentifier("phrases.manage")
+                }.foregroundStyle(Color.ylctTextSecondary)
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 10) {
-                            Button {
-                                conversation.stopAll(); conversation.setVisible(false); showCustomPhrases = true
-                            } label: {
-                                Label("我的常用语", systemImage: "plus.circle").font(.subheadline).padding(.horizontal, 12).frame(minHeight: 44)
-                                    .background(Color.ylctBlue.opacity(0.08), in: Capsule())
-                            }.accessibilityIdentifier("phrases.manage")
                             ForEach(app.customPhrases.shortcuts(including: quickReplies)) { shortcut in
-                                let snapshot = app.injection.lastSpoken == shortcut.text && conversation.log.messages.contains(where: { $0.playbackID == app.injection.playback.id }) ? app.injection.playback : nil
-                                Button { send(shortcut.text) } label: {
+                                let snapshot = app.injection.playback.sourceID == shortcut.id && conversation.log.messages.contains(where: { $0.playbackID == app.injection.playback.id }) ? app.injection.playback : nil
+                                Button { editing = false; followsLatest = true; conversation.send(shortcut.text, shortcutID: shortcut.id) } label: {
                                     Text(shortcut.text).font(.subheadline).padding(.horizontal, 12).frame(minHeight: 44)
                                         .playbackFill(snapshot, radius: 22)
                                         .background(shortcut.custom != nil ? Color.ylctBlue.opacity(0.08) : Color.ylctSurfaceSoft, in: Capsule())
@@ -546,9 +553,9 @@ private struct FaceToFaceView: View {
                                     .playbackAccessibilityValue(snapshot)
                             }
                         }
-                    }.padding(.top, 4)
-                }.font(.subheadline).tint(.ylctBlue)
-            }
+                    }.accessibilityIdentifier("conversation.quick-reply-scroll").padding(.top, 4)
+            }.tint(.ylctBlue).accessibilityElement(children: .contain)
+                .accessibilityIdentifier("conversation.quick-replies")
             HStack(alignment: .bottom, spacing: 10) {
                 TextField("输入回复，让对方听见…", text: draft, axis: .vertical)
                     .lineLimit(1...(typeSize.isAccessibilitySize ? 2 : 4)).font(.body).padding(13).foregroundStyle(Color.ylctText)
@@ -563,14 +570,10 @@ private struct FaceToFaceView: View {
             if !cleanDraft.isEmpty {
                 Button { display(cleanDraft) } label: { Label("不出声，放大给对方看", systemImage: "textformat.size").font(.subheadline).frame(minHeight: 44) }
             } else {
-                Text(conversation.listening.requested ? "播报时暂停听，播完继续 · 请确认对方听清" : "本机播报 · 对话仅暂存，结束后请清空")
+                Text(conversation.listening.requested ? "播报时暂停听，播完继续 · 请确认对方听清" : "打字用系统语音 · 自带回复已内置，点按即播")
                     .font(.caption2).foregroundStyle(Color.ylctTextSecondary)
             }
         }.padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 10).background(.regularMaterial)
-    }
-    private func send(_ text: String) {
-        followsLatest = true
-        conversation.send(text)
     }
     private func display(_ text: String) {
         editing = false

@@ -408,7 +408,7 @@ struct PlaybackSnapshot: Equatable {
             return "\(Self.clock(phase == .completed ? ceil(duration) : min(elapsed, duration))) / \(Self.clock(ceil(duration)))"
         }
         if phase == .completed { return "已全部播完" }
-        return "文字进度 \(percent)% · 已播 \(Self.clock(elapsed))"
+        return "系统语音 · 已播 \(Self.clock(elapsed))"
     }
     var accessibilityValue: String { "\(phase.label)，\(timingLabel)" }
     private static func clock(_ time: TimeInterval) -> String {
@@ -459,6 +459,8 @@ final class PlaybackProgressClock {
     }
 }
 
+enum ConversationSpeechRoute { case system, mimoShortcut }
+
 struct ConversationMessage: Identifiable, Equatable {
     enum Speaker { case other, me }
     let id: UUID
@@ -469,6 +471,8 @@ struct ConversationMessage: Identifiable, Equatable {
     var playbackID: UUID?
     var playback: PlaybackPhase = .idle
     var playbackSnapshot = PlaybackSnapshot()
+    var shortcutID: String?
+    var speechRoute: ConversationSpeechRoute { shortcutID == nil ? .system : .mimoShortcut }
 }
 struct ConversationLog {
     private(set) var messages: [ConversationMessage] = []
@@ -480,11 +484,11 @@ struct ConversationLog {
         guard !clean.isEmpty, committedSegments.insert(segmentID).inserted else { return }
         messages.append(ConversationMessage(id: segmentID, speaker: .other, text: clean, date: now, isTranscribed: !typed))
     }
-    @discardableResult mutating func send(_ text: String, now: Date = Date()) -> UUID? {
+    @discardableResult mutating func send(_ text: String, shortcutID: String? = nil, now: Date = Date()) -> UUID? {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return nil }
         let id = UUID()
-        messages.append(ConversationMessage(id: id, speaker: .me, text: clean, date: now))
+        messages.append(ConversationMessage(id: id, speaker: .me, text: clean, date: now, shortcutID: shortcutID))
         return id
     }
     mutating func beginPlayback(messageID: UUID, attemptID: UUID) {

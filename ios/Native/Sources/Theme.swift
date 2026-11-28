@@ -159,8 +159,18 @@ struct PlaybackProgressView: View {
                 Text(live.timingLabel).monospacedDigit()
             }.font(.caption).foregroundStyle(tint)
             if showsTrack {
-                ProgressView(value: live.progress).tint(tint).accessibilityHidden(true)
-                    .animation(!reduceMotion && live.duration == nil && live.phase == .playing ? .linear(duration: 0.18) : nil, value: live.progress)
+                if live.phase == .playing, live.duration == nil {
+                    // Direct system speech has no total duration. Show continuous
+                    // activity instead of a word-driven, misleading audio percent.
+                    GeometryReader { geometry in
+                        Capsule().fill(tint.opacity(0.15))
+                        Capsule().fill(tint.opacity(reduceMotion ? 0.5 : 1))
+                            .frame(width: geometry.size.width * 0.3)
+                            .offset(x: reduceMotion ? geometry.size.width * 0.35 : geometry.size.width * 0.7 * (0.5 - 0.5 * cos(live.elapsed * .pi)))
+                    }.frame(height: 4).accessibilityHidden(true)
+                } else {
+                    ProgressView(value: live.progress).tint(tint).accessibilityHidden(true)
+                }
             }
         }
         .accessibilityElement(children: .contain)
@@ -181,15 +191,16 @@ private struct PlaybackFillModifier: ViewModifier {
                 if let snapshot {
                     PlaybackTimeline(snapshot: snapshot) { live in
                         GeometryReader { geometry in
-                            tint.opacity(0.13).frame(width: geometry.size.width * live.progress)
-                                .animation(wordAnimation(live), value: live.progress)
+                            if live.phase == .playing, live.duration == nil {
+                                tint.opacity(0.13).frame(width: geometry.size.width * 0.4)
+                                    .offset(x: reduceMotion ? geometry.size.width * 0.3 : geometry.size.width * 0.6 * (0.5 - 0.5 * cos(live.elapsed * .pi)))
+                            } else {
+                                tint.opacity(0.13).frame(width: geometry.size.width * live.progress)
+                            }
                         }
                     }.id(snapshot.id).clipShape(RoundedRectangle(cornerRadius: radius)).allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
-    }
-    private func wordAnimation(_ live: PlaybackSnapshot) -> Animation? {
-        !reduceMotion && live.duration == nil && live.phase == .playing ? .linear(duration: 0.18) : nil
     }
 }
 private struct PlaybackAccessibilityModifier: ViewModifier {
