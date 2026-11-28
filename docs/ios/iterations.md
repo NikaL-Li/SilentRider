@@ -1,47 +1,24 @@
-# 从网页到骑手 App：iOS 1.0 的六次开发迭代
+# 译路畅通 · iOS 版本迭代
 
-这份记录追踪的是**骑手版译路畅通**。Web 端的四个已发布版本见[开发历程](../开发历程.md)。下面按能力交付顺序整理；阶段编号用于阅读，不对应六次对外发版。原生版本号可在 [Info.plist](../../ios/Native/Sources/Info.plist) 核对。
+每个版本号均可点进独立的 GitHub Release，查看本版新增功能与源码。0.x 为按留存工程整理的开发快照，正式版保持 iOS 1.0（build 1）。 每个源码标签对应不同的工程快照，没有改写 App 内的版本字段或原有发布日期。
 
-### ① 先验证通话能力，再迁移原生页面
+| 版本 | 本版新增 | 对照源码 |
+|---|---|---|
+| [iOS 0.1.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.1.0) · 手机通话验证原型 | 在 iPhone 里打开原有配送网页，增加原生通话注入开关和权限状态。 加入测试语句和系统设置入口，可在兼容真机通话里核对是否能听见。 | [查看改动](https://github.com/NikaL-Li/SilentRider/compare/8f55356..ios-v0.1.0) |
+| [iOS 0.2.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.2.0) · 骑手工作台原生化 | 用 SwiftUI 重做首页、取餐、送餐和沟通页面，核心操作不再依赖内嵌网页。 加入本机送达记录、权限管理、天气和壁纸入口。 | [查看改动](https://github.com/NikaL-Li/SilentRider/compare/ios-v0.1.0..ios-v0.2.0) |
+| [iOS 0.2.1](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.2.1) · 面对面双向聊天 | 对方的话转成文字后，骑手可以在同一页打字，让手机读出回复。 新增「请对方打字」和草稿放大；已开启聆听时，播报前暂停收音，结束后按条件恢复。 | [查看改动](https://github.com/NikaL-Li/SilentRider/compare/ios-v0.2.0..ios-v0.2.1) |
+| [iOS 0.3.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.3.0) · 订单地址带进沟通 | 送餐表单增加地图地址核对、联系顾客和号码确认，只有尾号时不允许拨打。 分开首页和订单的入口：从首页用过面对面，下一单送餐仍默认电话沟通，地址与备注随单保留。 | [查看改动](https://github.com/NikaL-Li/SilentRider/compare/ios-v0.2.1..ios-v0.3.0) |
+| [iOS 0.4.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.4.0) · 自定义双声常用语 | 支持添加、编辑、删除和试听自己的常用语；同一句分别生成男声与女声，并保存到本机。 电话及面对面可复用已保存的回复；生成不完整时保留原数据。 | [查看改动](https://github.com/NikaL-Li/SilentRider/compare/ios-v0.3.0..ios-v0.4.0) |
+| [iOS 0.4.1](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.4.1) · 通话状态条与混合排序 | 电话页收起大块说明，改为紧凑状态条；点开可看权限、开关和等待通话等状态。 增加直接排序入口：预设和自定义可任意穿插拖动，松手保存，重启后顺序仍在。 | [查看改动](https://github.com/NikaL-Li/SilentRider/compare/ios-v0.4.0..ios-v0.4.1) |
+| [iOS 0.5.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.5.0) · 首次使用引导 | 首次打开增加分步引导，介绍沟通、订单操作和权限；支持跳过。 在「我的」增加重新打开引导的入口；日常使用无须重复完成教程。 | [查看改动](https://github.com/NikaL-Li/SilentRider/compare/ios-v0.4.1..ios-v0.5.0) |
+| [iOS 0.5.1](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.5.1) · 看得见的播放进度 | 播报时可看到进度、已播时间和结束状态，听不到声音也能判断是否播完。 整页保留一个完整播放状态区，常用语按钮只保留颜色推进，减少重复提示和刷新卡顿。 | [查看改动](https://github.com/NikaL-Li/SilentRider/compare/ios-v0.5.0..ios-v0.5.1) |
+| [iOS 0.6.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.6.0) · 常用回复离线即播 | 固定 10 条常用回复的男女声共 20 个 WAV 随 App 打包，首次使用也不需要在线生成。 面对面输入即时走系统语音；常用回复常驻。新增自定义语句时生成双声，保存成功只提示、不自动播放。 | [查看改动](https://github.com/NikaL-Li/SilentRider/compare/ios-v0.5.1..ios-v0.6.0) |
+| [iOS 1.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v1.0) · 取送订单双页识图 | 一张图同时填好取餐与送餐，支持多单选择、云 OCR 与设备 Vision 回退。 首页换为可收起的大图，实时字幕教程配有设置截图、定位放大和手动重播。 | [查看改动](https://github.com/NikaL-Li/SilentRider/compare/ios-v0.6.0..ios-v1.0) |
 
-网页已经能把一句话从扬声器播出来，但这不能说明电话另一端也能收到。早期 Phase 1 单独验证通话音频注入；随后用 SwiftUI 重做首页、取餐、送餐、沟通、记录和权限页。保留原有后台接口，不要求已有 Web 用户迁移数据。骑手不登录也能进入沟通；原生订单记录以本机确认送达事件为准。
+## 当时的界面
 
-**验收：** 首次进入能走完或跳过引导；进入电话页不会自行拨号、播音。「我的」能重新打开引导及权限管理。模拟器可验页面状态；通话另一端是否听见须用兼容真机确认。实现：[应用入口](../../ios/Native/Sources/RootView.swift)、[音频注入](../../ios/Native/Sources/CallInjection.swift)。
+| 0.2.1 · 双向聊天 | 0.4.0 · 自定义语音 | 0.4.1 · 混排 | 0.5.0 · 引导 |
+|---|---|---|---|
+| <img src="media/versions/ios-v0.2.1.jpg" width="180" alt="双向文字对话"> | <img src="media/versions/ios-v0.4.0.jpg" width="180" alt="为一条回复准备男女声"> | <img src="media/versions/ios-v0.4.1.jpg" width="180" alt="内置与自定义语音混排"> | <img src="media/versions/ios-v0.5.0.jpg" width="180" alt="首次引导"> |
 
-### ② 把取餐、送餐变成两个有上下文的入口
-
-早期流程填写完地址后，下一页无法利用这些信息；从首页用过面对面沟通，还会影响下一单默认模式。现在首页直接进入面对面，送餐从自己的草稿进入电话辅助。用户能先校对小区、楼栋、房号和备注，再决定导航、联系顾客或仅打开沟通页。取餐保留独立的店名、地址、尾号和取餐码，可以直接展示或读出取餐码。
-
-**验收：** 先开首页面对面并退出，再进入送餐，仍默认电话沟通。四位尾号不能拨；进入导航先显示搜索目标，不把取餐码或备注拼进地图地址。实现：[取送餐表单](../../ios/Native/Sources/Sheets.swift)、[草稿与号码模型](../../ios/Native/Sources/Models.swift)。
-
-### ③ 让面对面沟通能有来有回
-
-单向转写解决了“对方说了什么”，还缺“我怎么回”。在同一页加入本人输入、常用回复、对方打字和无声大字牌。临时文字交给系统语音，用户不用等远端生成文件；已开启聆听时，播报前暂停收音，播完再尝试恢复，避免把手机自己的回复收进对话。对方也可以直接打字，无须麦克风权限。
-
-**验收：** 在「请对方打字」交回一句文字，再点常用回复，界面分别显示双方消息。将尚未发送的草稿放大，返回时仍可编辑。实现：[对话界面](../../ios/Native/Sources/DialogueView.swift)、[现场识别](../../ios/Native/Sources/SpeechRecognizer.swift)。
-
-### ④ 把常用语生成移到添加时，把播放进度留在屏幕上
-
-现场点一句高频回复不应等待网络。固定十句随包提供男女双声 WAV；新增或修改常用语时才向 MiMo 请求两种声音，两份都有效才保存，成功仅提示，不自动播放。内置和自定义共用排序，调整顺序不重新合成。面对面输入框上方常驻常用回复，避免来回找菜单。
-
-听不见声音的人需要知道“还在播吗”。对于已知时长的文件，界面按播放器时间显示连续进度；对于没有可靠总时长的系统即时语音，显示活动状态和已播时间，真正结束才显示完成。按钮保留颜色进度，整页只留一个完整状态区。
-
-**验收：** 断网后，已有的两种声音仍可播放；只生成一种声音时不能显示添加成功。排序后重启，顺序应保持。实现：[常用语与存储](../../ios/Native/Sources/CustomPhrases.swift)、[20 个音频的清单](../../ios/Native/Tests/BundledReplyManifest.json)、[播放控制](../../ios/Native/Sources/CallInjection.swift)。
-
-### ⑤ 调整首页、冷启动和系统字幕引导
-
-让首屏先出现本地青岛照片及核心入口，天气和后续壁纸另行加载；上滑时大图收成卡片并露出更多工具。记录、权限与引导都能从 App 内回到。电话页把通话注入说明收进可展开的小状态条，详细区说明系统可用与对端听见的区别。
-
-系统实时字幕由 iPhone 提供。引导先展示整张设置截图，再放大目标设置行并标记，四步默认连播一次；播到末尾停住，点圆形箭头才重播。教程在首次引导和电话辅助里都可打开。
-
-**验收：** 弱网时首屏仍有可用入口；从电话页打开[字幕图解](media/live-captions.jpg)，看到末页后可以手动重播。实现：[首页](../../ios/Native/Sources/HomeView.swift)、[首次引导](../../ios/Native/Sources/OnboardingView.swift)、[字幕教程](../../ios/Native/Sources/LiveCaptionGuide.swift)。
-
-### ⑥ 从“能读出文字”做到“一单填两页”
-
-订单截图可能同时出现商家、收货地址、取餐码和电话尾号。识图先请求服务端 OCR；服务失败或没有可用订单时，再尝试设备 Vision。解析将文字分成订单、取货站和送达站。多单可选；截图缺少的字段不抹掉原值，已有表单可先确认是否替换。结果写入同一份应用状态，切页无需再次选图。
-
-**实际验收：** 2026-11-28，从模拟器相册选择[虚构订单](media/demo-order.jpg)，App 显示腾讯云已填入取送信息。取餐页出现「星河咖啡店 / A123 / 演示路18号」，送餐页出现「云帆公寓A栋15楼 / 2154 / 到了请发消息」。同图另用设备识别代码核对，得到相同关键字段。详见[复现步骤](acceptance.md)和[原屏演示](media/demo.mp4)。实现：[识别与回退](../../ios/Native/Sources/AppState.swift)、[解析](../../ios/Native/Sources/Models.swift)、[双页回填](../../ios/Native/Sources/Sheets.swift)。
-
-### 下一次改动怎么验收
-
-先写清改的是 Web、iOS 还是两端接口；为“用户从哪进入、下一页应保留什么、取消时怎样”写一个能重复的例子。号码和地址解析用虚构样本做模型回归，播放和切页用模拟器检查，注入及现场转写留给真机。只有真正对外发布时才建标签；同版本内的界面迭代记入变更日志。
+[正式版 74 秒功能演示](media/demo.mp4) · [订单识图验收](acceptance.md) · [Web 历史与协作者](../开发历程.md)

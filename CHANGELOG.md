@@ -10,7 +10,21 @@
 - **沟通：** 面对面双向文字、现场转写、即时系统播报、大字牌；电话状态条与四步系统字幕引导。
 - **音频：** 10 条内置回复 × 男女声，添加自定义回复时生成两份音频，预设与自定义混排；可视进度与完成提示。
 - **入口与验收：** 离线首图、可收起的首页、可重看的引导、本机订单记录；新增可复用样单与模拟器演示。
-- [分阶段的开发取舍与验收](docs/ios/iterations.md) · [运行原生工程](ios/Native/README.md)
+- [逐版更新和源码对比](docs/ios/iterations.md) · [运行原生工程](ios/Native/README.md)
+
+## iOS 0.x 开发快照
+
+| 版本 | 本版新增 |
+|---|---|
+| [iOS 0.1.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.1.0) · 手机通话验证原型 | 在 iPhone 里打开原有配送网页，增加原生通话注入开关和权限状态。 |
+| [iOS 0.2.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.2.0) · 骑手工作台原生化 | 用 SwiftUI 重做首页、取餐、送餐和沟通页面，核心操作不再依赖内嵌网页。 |
+| [iOS 0.2.1](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.2.1) · 面对面双向聊天 | 对方的话转成文字后，骑手可以在同一页打字，让手机读出回复。 |
+| [iOS 0.3.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.3.0) · 订单地址带进沟通 | 送餐表单增加地图地址核对、联系顾客和号码确认，只有尾号时不允许拨打。 |
+| [iOS 0.4.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.4.0) · 自定义双声常用语 | 支持添加、编辑、删除和试听自己的常用语；同一句分别生成男声与女声，并保存到本机。 |
+| [iOS 0.4.1](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.4.1) · 通话状态条与混合排序 | 电话页收起大块说明，改为紧凑状态条；点开可看权限、开关和等待通话等状态。 |
+| [iOS 0.5.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.5.0) · 首次使用引导 | 首次打开增加分步引导，介绍沟通、订单操作和权限；支持跳过。 |
+| [iOS 0.5.1](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.5.1) · 看得见的播放进度 | 播报时可看到进度、已播时间和结束状态，听不到声音也能判断是否播完。 |
+| [iOS 0.6.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.6.0) · 常用回复离线即播 | 固定 10 条常用回复的男女声共 20 个 WAV 随 App 打包，首次使用也不需要在线生成。 |
 
 ## Web v1.0.0 — 2026-11-08
 

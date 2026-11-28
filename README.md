@@ -2,7 +2,7 @@
 
 译路畅通是为听障配送骑手做的沟通工具。骑手从相册选一张订单截图，取餐页得到店名和取餐码，送餐页得到目的地和备注；到了现场，可以把对方说的话转成文字，也可以打字让手机说出来。
 
-**[看 74 秒 iPhone 功能演示](docs/ios/media/demo.mp4)** · **[打开 iOS 工程](ios/Native)** · **[体验网页版](https://ylct.lzc2006.cn/)** · **[看完整开发迭代](docs/开发历程.md)** · **[版本发布](https://github.com/NikaL-Li/SilentRider/releases)**
+**[看 74 秒 iPhone 功能演示](docs/ios/media/demo.mp4)** · **[打开 iOS 工程](ios/Native)** · **[体验网页版](https://ylct.lzc2006.cn/)** · **[看逐版更新](docs/开发历程.md)** · **[版本发布](https://github.com/NikaL-Li/SilentRider/releases)**
 
 | iPhone 首页 | 同一张截图：取餐 | 同一张截图：送餐 |
 |:--:|:--:|:--:|
@@ -28,18 +28,33 @@
 | 记录 | 登录后支持订单和地址簿云同步 | 确认送达后在本机记单，可撤销；不把本机记录描述为云同步 |
 | 入口 | [Web 使用与部署](docs/项目介绍与使用说明.md) | [构建与运行](ios/Native/README.md) |
 
-## 版本怎么一路走到现在
+## iOS 版本迭代
 
-| 版本 / 阶段 | 交付了什么 |
+每个版本号均可点进独立的 GitHub Release，查看本版新增功能与源码。0.x 为按留存工程整理的开发快照，正式版保持 iOS 1.0（build 1）。
+
+| 版本 | 本版新增 |
+|---|---|
+| [iOS 0.1.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.1.0) · 手机通话验证原型 | 在 iPhone 里打开原有配送网页，增加原生通话注入开关和权限状态。 |
+| [iOS 0.2.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.2.0) · 骑手工作台原生化 | 用 SwiftUI 重做首页、取餐、送餐和沟通页面，核心操作不再依赖内嵌网页。 |
+| [iOS 0.2.1](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.2.1) · 面对面双向聊天 | 对方的话转成文字后，骑手可以在同一页打字，让手机读出回复。 |
+| [iOS 0.3.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.3.0) · 订单地址带进沟通 | 送餐表单增加地图地址核对、联系顾客和号码确认，只有尾号时不允许拨打。 |
+| [iOS 0.4.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.4.0) · 自定义双声常用语 | 支持添加、编辑、删除和试听自己的常用语；同一句分别生成男声与女声，并保存到本机。 |
+| [iOS 0.4.1](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.4.1) · 通话状态条与混合排序 | 电话页收起大块说明，改为紧凑状态条；点开可看权限、开关和等待通话等状态。 |
+| [iOS 0.5.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.5.0) · 首次使用引导 | 首次打开增加分步引导，介绍沟通、订单操作和权限；支持跳过。 |
+| [iOS 0.5.1](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.5.1) · 看得见的播放进度 | 播报时可看到进度、已播时间和结束状态，听不到声音也能判断是否播完。 |
+| [iOS 0.6.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v0.6.0) · 常用回复离线即播 | 固定 10 条常用回复的男女声共 20 个 WAV 随 App 打包，首次使用也不需要在线生成。 |
+| [iOS 1.0](https://github.com/NikaL-Li/SilentRider/releases/tag/ios-v1.0) · 取送订单双页识图 | 一张图同时填好取餐与送餐，支持多单选择、云 OCR 与设备 Vision 回退。 |
+
+[逐版对比与历史截图](docs/ios/iterations.md) · [全部 Releases](https://github.com/NikaL-Li/SilentRider/releases)
+
+### 更早的 Web / PWA 版本
+
+| 版本 | 本版新增 |
 |---|---|
 | [Web v0.1.0](https://github.com/NikaL-Li/SilentRider/releases/tag/v0.1.0) · 传声 | @hejioxue 完成单文件原型：识别对方语音、点话术播报、全屏举牌。 |
 | [Web v0.1.2](https://github.com/NikaL-Li/SilentRider/releases/tag/v0.1.2) · 模型与声音 | @IREXS-JPG 接入 TTS，调整取餐码和手机号读法，支持男女声。 |
 | [Web v0.1.3](https://github.com/NikaL-Li/SilentRider/releases/tag/v0.1.3) · 跑单工具 | @NikaL-Li 接入订单、账户、天气和 OCR，把取送地址和公网部署串起来。 |
 | [Web v1.0.0](https://github.com/NikaL-Li/SilentRider/releases/tag/v1.0.0) · 网页正式版 | 三人合并版本；解决连点时声音叠播，完善首页、订单统计和交付文档。 |
-| iOS 1.0 · 原生开发阶段 ①–③ | 从通话能力验证迁移到 SwiftUI；分开首页与订单入口；面对面支持双向文字与语音。 |
-| iOS 1.0 · 原生开发阶段 ④–⑥ | 离线双声回复、可视播放、首页与字幕图解，最后打通订单截图双页回填。 |
-
-原生工程版本为 **1.0（build 1）**。①–⑥是同一版本内的工程里程碑。每阶段的原问题、改动、源码和验收方式都在[开发迭代详解](docs/ios/iterations.md)；网页版本和团队署名见[历史记录](CHANGELOG.md)与[贡献者](AUTHORS.md)。
 
 ## 运行与参与
 
