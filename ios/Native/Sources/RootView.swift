@@ -60,7 +60,12 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { app.refreshOnForeground() }
-            if phase == .background { app.speech.stop() }
+            if phase == .background {
+                app.conversation.setForeground(false)
+                app.speech.stop()
+                if app.conversation.isFaceToFace { app.injection.stopSpeaking() }
+            }
+            if phase == .active { app.conversation.setForeground(true) }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in app.refreshRecordSummary() }
         .sheet(isPresented: $app.showAddress, onDismiss: app.formDidDismiss) { AddressSheet().environmentObject(app) }

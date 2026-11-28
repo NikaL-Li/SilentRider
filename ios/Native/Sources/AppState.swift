@@ -39,6 +39,7 @@ final class AppState: ObservableObject {
     let injection = CallInjectionManager()
     let speech = SpeechRecognizer()
     let location = LocationProvider()
+    let conversation: FaceToFaceConversation
 
     @Published private(set) var completedOrders: [CompletedOrder] = []
     @Published private(set) var recordError: String?
@@ -68,11 +69,13 @@ final class AppState: ObservableObject {
     private var wallpaperFetching = false
 
     init() {
+        conversation = FaceToFaceConversation(speech: speech, playback: injection)
         if let data = UserDefaults.standard.data(forKey: recordsKey) {
             do { completedOrders = try JSONDecoder().decode([CompletedOrder].self, from: data) }
             catch { recordError = "本机记录暂时无法读取，原数据已保留。" }
         }
         refreshRecordSummary()
+        conversation.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &subscriptions)
         // Forward nested ObservableObjects so transcripts, voices and permission status update live.
         injection.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &subscriptions)
         speech.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &subscriptions)

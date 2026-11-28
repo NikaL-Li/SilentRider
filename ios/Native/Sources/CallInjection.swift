@@ -13,6 +13,11 @@ final class CallInjectionManager: NSObject, ObservableObject {
     @Published var voiceGender = "female"
     @Published var voiceStatus = "云端 TTS"
     @Published var autoInjection: Bool = true
+    @Published private(set) var playback = PlaybackSnapshot()
+    @Published private(set) var outputNotice = ""
+    private var currentUtterance: AVSpeechUtterance?
+    private var interruptionObserver: NSObjectProtocol?
+    private var audioSubscriptions = Set<AnyCancellable>()
 
     private let synthesizer = AVSpeechSynthesizer()
     private var audioPlayer: AVAudioPlayer?
@@ -39,6 +44,19 @@ final class CallInjectionManager: NSObject, ObservableObject {
         super.init()
         voiceGender = UserDefaults.standard.string(forKey: "ylct.voiceGender") == "male" ? "male" : "female"
         synthesizer.delegate = self
+        AVAudioSession.sharedInstance().publisher(for: \.outputVolume).receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshOutputNotice() }.store(in: &audioSubscriptions)
+        NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification).receive(on: RunLoop.main)
+            .sink { [weak self] note in
+                if (note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+                    self?.stopSpeaking()
+                }
+                self?.refreshOutputNotice()
+            }.store(in: &audioSubscriptions)
+        interruptionObserver = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] notification in
+            let began = (notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt) == AVAudioSession.InterruptionType.began.rawValue
+            if began { Task { @MainActor in self?.stopSpeaking() } }
+        }
     }
 
     func setAutoInjection(_ enabled: Bool) {
@@ -47,6 +65,7 @@ final class CallInjectionManager: NSObject, ObservableObject {
     }
 
     deinit {
+        if let interruptionObserver { NotificationCenter.default.removeObserver(interruptionObserver) }
         if let capabilityObserver { NotificationCenter.default.removeObserver(capabilityObserver) }
         if let mediaResetObserver { NotificationCenter.default.removeObserver(mediaResetObserver) }
     }
@@ -124,15 +143,26 @@ final class CallInjectionManager: NSObject, ObservableObject {
         UserDefaults.standard.set(voiceGender, forKey: "ylct.voiceGender")
     }
 
-    func speak(_ text: String, usePreset: Bool = true) {
+    func speak(_ text: String, usePreset: Bool = true, preferLocal: Bool = false, attemptID: UUID = UUID()) {
         let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { return }
         stopSpeaking()
         speechGeneration += 1
         let generation = speechGeneration
+        playback = PlaybackSnapshot(id: attemptID, phase: .preparing)
+        do {
+            let session = AVAudioSession.sharedInstance()
+            if !callActive { try session.setCategory(.playback, mode: .spokenAudio, options: []) }
+            try session.setActive(true)
+            refreshOutputNotice()
+        } catch {
+            playback.phase = .failed
+            return
+        }
         if injectionEnabled { applyInjectionMode() }
         lastSpoken = clean
         if usePreset, playPreset(clean) { return }
+        if preferLocal { speakLocal(clean, generation: generation); return }
         print("[YLCT] speak injection=\(injectionEnabled) call=\(callActive) voice=\(voiceName) gen=\(generation)")
         lastSpoken = clean
 
@@ -163,7 +193,7 @@ final class CallInjectionManager: NSObject, ObservableObject {
             URLQueryItem(name: "voice", value: voice)
         ]
         var request = URLRequest(url: components.url!)
-        request.timeoutInterval = 30
+        request.timeoutInterval = 10
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw BackendError.badStatus((response as? HTTPURLResponse)?.statusCode ?? 0)
@@ -182,9 +212,11 @@ final class CallInjectionManager: NSObject, ObservableObject {
         do {
             let player = try AVAudioPlayer(contentsOf: url)
             player.volume = 1.0
+            player.delegate = self
             player.prepareToPlay()
-            player.play()
             presetPlayer = player
+            guard player.play() else { presetPlayer = nil; return false }
+            playback.phase = .playing
             voiceStatus = "静态 · \(voiceName)"
             print("[YLCT] playing static preset", base, suffix)
             return true
@@ -200,9 +232,11 @@ final class CallInjectionManager: NSObject, ObservableObject {
             audioPlayer?.stop()
             let player = try AVAudioPlayer(data: data)
             player.volume = 1.0
+            player.delegate = self
             player.prepareToPlay()
-            player.play()
             audioPlayer = player
+            guard player.play() else { audioPlayer = nil; speakLocal(text, generation: generation); return }
+            playback.phase = .playing
             voiceStatus = "云端 · \(voiceName)"
             print("[YLCT] playing MiMo cloud audio")
         } catch {
@@ -213,10 +247,12 @@ final class CallInjectionManager: NSObject, ObservableObject {
 
     private func speakLocal(_ text: String, generation: Int? = nil) {
         if let generation, generation != speechGeneration { return }
-        voiceStatus = "系统语音回退"
+        voiceStatus = "本机系统语音"
         if synthesizer.isSpeaking { synthesizer.stopSpeaking(at: .immediate) }
         let utterance = AVSpeechUtterance(string: text)
-        utterance.voice = preferredVoice()
+        guard let voice = preferredVoice() else { playback.phase = .failed; return }
+        utterance.voice = voice
+        currentUtterance = utterance
         utterance.rate = 0.48
         utterance.volume = 1.0
         synthesizer.speak(utterance)
@@ -230,7 +266,24 @@ final class CallInjectionManager: NSObject, ObservableObject {
         audioPlayer = nil
         presetPlayer?.stop()
         presetPlayer = nil
+        currentUtterance = nil
         synthesizer.stopSpeaking(at: .immediate)
+        if playback.phase.isBusy { playback.phase = .stopped }
+    }
+
+    func refreshOutputNotice() {
+        let session = AVAudioSession.sharedInstance()
+        if session.outputVolume < 0.01 { outputNotice = "媒体音量为零，请按机身音量加键。" }
+        else if !callActive, session.currentRoute.outputs.contains(where: { $0.portType != .builtInSpeaker && $0.portType != .builtInReceiver }) {
+            outputNotice = "声音正通过耳机或外接设备播放，对方可能听不到。"
+        } else { outputNotice = "" }
+    }
+
+    private func finishPlayer(_ player: AVAudioPlayer, success: Bool) {
+        guard player === audioPlayer || player === presetPlayer else { return }
+        audioPlayer = nil
+        presetPlayer = nil
+        playback.phase = success ? .completed : .failed
     }
 
     func openAccessibilitySettings() {
@@ -245,15 +298,11 @@ final class CallInjectionManager: NSObject, ObservableObject {
 
     private func preferredVoice() -> AVSpeechSynthesisVoice? {
         let all = AVSpeechSynthesisVoice.speechVoices()
-        let current = AVSpeechSynthesisVoice.currentLanguageCode()
-        let currentVoices = all.filter { $0.language == current }
-        let zhVoices = all.filter { $0.language.hasPrefix("zh") }
-        return currentVoices.first(where: { $0.quality == .premium })
-            ?? currentVoices.first(where: { $0.quality == .enhanced })
-            ?? currentVoices.first
-            ?? zhVoices.first(where: { $0.quality == .premium })
+        let zhVoices = all.filter { $0.language == "zh-CN" }
+        return zhVoices.first(where: { $0.quality == .premium })
             ?? zhVoices.first(where: { $0.quality == .enhanced })
             ?? zhVoices.first
+            ?? AVSpeechSynthesisVoice(language: "zh-CN")
     }
 
     private func applyInjectionMode() {
@@ -284,12 +333,31 @@ final class CallInjectionManager: NSObject, ObservableObject {
 
 extension CallInjectionManager: AVSpeechSynthesizerDelegate {
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didStart utterance: AVSpeechUtterance) {
-        print("[YLCT] TTS started")
+        Task { @MainActor in
+            guard self.currentUtterance === utterance, self.playback.phase.isBusy else { return }
+            self.playback.phase = .playing
+        }
     }
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
-        print("[YLCT] TTS finished")
+        Task { @MainActor in
+            guard self.currentUtterance === utterance else { return }
+            self.currentUtterance = nil
+            self.playback.phase = .completed
+        }
     }
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
-        print("[YLCT] TTS cancelled")
+        Task { @MainActor in
+            guard self.currentUtterance === utterance else { return }
+            self.currentUtterance = nil
+            self.playback.phase = .stopped
+        }
+    }
+}
+extension CallInjectionManager: AVAudioPlayerDelegate {
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor in self.finishPlayer(player, success: flag) }
+    }
+    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+        Task { @MainActor in self.finishPlayer(player, success: false) }
     }
 }

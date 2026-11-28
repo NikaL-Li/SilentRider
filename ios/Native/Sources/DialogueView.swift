@@ -6,9 +6,7 @@ struct DialogueView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var showSign = false
     @State private var manualText = ""
-    @State private var listeningMode = false
-    @State private var requesting = false
-    @State private var listeningTask: Task<Void, Never>?
+    private var listeningMode: Bool { app.conversation.isFaceToFace }
     @State private var confirmComplete = false
     @FocusState private var editing: Bool
 
@@ -27,53 +25,61 @@ struct DialogueView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 18) {
-                    Picker("沟通方式", selection: $listeningMode) {
-                        Text("帮我说").tag(false)
-                        Text("面对面听").tag(true)
-                    }.pickerStyle(.segmented).accessibilityIdentifier("dialogue.mode")
-                    if listeningMode { listeningCard }
-                    else {
-                        contextCard
-                        voicePicker
-                        suggestionsCard
-                        if !app.injection.lastSpoken.isEmpty { lastSpoken }
-                        if app.mode == .deliver, let id = app.activeDeliveryID {
-                            Button { confirmComplete = true } label: {
-                                Label(app.currentDeliveryCompleted ? "这一单已记入记录" : "这单已送达，记一单", systemImage: "checkmark.circle")
-                                    .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48)
-                            }.disabled(app.currentDeliveryCompleted).foregroundStyle(Color.ylctMint)
-                                .confirmationDialog("确认已经送达？", isPresented: $confirmComplete, titleVisibility: .visible) {
-                                    Button("确认完成") { app.completeOrder(id: id) }
-                                }
-                        }
-                    }
-                    callStatus
-                }.padding(20)
-            }.scrollDismissesKeyboard(.interactively).background(YLCTBackground())
-                .safeAreaInset(edge: .bottom) { if listeningMode { listeningControl } else { composer } }
-                .navigationTitle(app.mode == .pickup ? "取餐沟通" : "送餐沟通").navigationBarTitleDisplayMode(.inline)
+            VStack(spacing: 0) {
+                Picker("沟通方式", selection: Binding(get: { listeningMode }, set: { app.conversation.isFaceToFace = $0 })) {
+                    Text("快捷播报").tag(false)
+                    Text("面对面聊天").tag(true)
+                }.pickerStyle(.segmented).padding(.horizontal, 20).padding(.vertical, 12)
+                    .accessibilityIdentifier("dialogue.mode")
+                if listeningMode { FaceToFaceView() }
+                else {
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 18) {
+                            contextCard
+                            voicePicker
+                            suggestionsCard
+                            if !app.injection.lastSpoken.isEmpty { lastSpoken }
+                            if app.mode == .deliver, let id = app.activeDeliveryID {
+                                Button { confirmComplete = true } label: {
+                                    Label(app.currentDeliveryCompleted ? "这一单已记入记录" : "这单已送达，记一单", systemImage: "checkmark.circle")
+                                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 48)
+                                }.disabled(app.currentDeliveryCompleted).foregroundStyle(Color.ylctMint)
+                                    .confirmationDialog("确认已经送达？", isPresented: $confirmComplete, titleVisibility: .visible) {
+                                        Button("确认完成") { app.completeOrder(id: id) }
+                                    }
+                            }
+                            callStatus
+                        }.padding(20)
+                    }.scrollDismissesKeyboard(.interactively).safeAreaInset(edge: .bottom) { composer }
+                }
+            }.background(YLCTBackground())
+                .navigationTitle(listeningMode ? "面对面沟通" : app.mode == .pickup ? "取餐沟通" : "送餐沟通")
+                .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) { Button("关闭") { dismiss() } }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { showSign = true } label: { Label("大字牌", systemImage: "textformat.size") }.font(.subheadline.weight(.semibold))
+                        Button { app.conversation.stopAll(); showSign = true } label: {
+                            Label("大字牌", systemImage: "textformat.size")
+                        }.font(.subheadline.weight(.semibold))
                     }
-                    ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("完成") { editing = false } }
+                    ToolbarItemGroup(placement: .keyboard) { if !listeningMode { Spacer(); Button("完成") { editing = false } } }
                 }
-                .fullScreenCover(isPresented: $showSign) { SignView().environmentObject(app) }
+                .fullScreenCover(isPresented: $showSign, onDismiss: { app.conversation.setVisible(listeningMode) }) {
+                    SignView().environmentObject(app)
+                }
         }.tint(.ylctBlue)
             .onAppear {
                 #if DEBUG && targetEnvironment(simulator)
-                if CommandLine.arguments.contains("--review-listen") { listeningMode = true }
+                if CommandLine.arguments.contains("--review-listen") { app.conversation.isFaceToFace = true }
                 #endif
+                app.conversation.setVisible(listeningMode)
             }
             .onChange(of: listeningMode) { _, listening in
                 editing = false
-                if !listening { listeningTask?.cancel(); app.speech.stop() }
-                else { app.injection.stopSpeaking() }
+                app.conversation.stopAll()
+                app.conversation.setVisible(listening)
             }
-            .onDisappear { listeningTask?.cancel(); app.speech.stop(); app.injection.stopSpeaking() }
+            .onDisappear { app.conversation.setVisible(false); app.injection.stopSpeaking() }
     }
 
     private var voicePicker: some View {
@@ -131,11 +137,12 @@ struct DialogueView: View {
     private var lastSpoken: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Label("最近播报", systemImage: "waveform").font(.caption.weight(.semibold)).foregroundStyle(Color.ylctTextSecondary)
+                Label(app.injection.playback.phase.label, systemImage: "waveform").font(.caption.weight(.semibold)).foregroundStyle(Color.ylctTextSecondary)
                 Spacer()
                 Button("停止播报") { app.injection.stopSpeaking() }.font(.subheadline.weight(.semibold)).foregroundStyle(Color.ylctDanger).frame(minHeight: 44)
             }
             Text(app.injection.lastSpoken).font(.body).foregroundStyle(Color.ylctText).textSelection(.enabled)
+            if !app.injection.outputNotice.isEmpty { Text(app.injection.outputNotice).font(.subheadline).foregroundStyle(Color.ylctDanger) }
         }.ylctCard(padding: 16)
     }
     private var composer: some View {
@@ -166,38 +173,6 @@ struct DialogueView: View {
         editing = false
         app.speak(text, usePreset: false)
     }
-    private var listeningCard: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                Image(systemName: app.speech.isRecording ? "waveform" : "ear.badge.waveform").font(.title).foregroundStyle(Color.ylctBlue)
-                Spacer()
-                Text(app.speech.isRecording ? "正在转写" : "等待开始").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ylctMint)
-            }
-            Text("把手机递近对方").font(.title2.bold()).foregroundStyle(Color.ylctText)
-            Text("只转写现场麦克风收到的声音，无法读取电话另一端的声音。")
-                .font(.subheadline).foregroundStyle(Color.ylctTextSecondary)
-            Divider()
-            Text(app.speech.transcript.isEmpty ? "开始后，对方说的话会显示在这里。" : app.speech.transcript)
-                .font(app.speech.transcript.isEmpty ? .body : .title2.weight(.medium))
-                .foregroundStyle(app.speech.transcript.isEmpty ? Color.ylctTextSecondary : Color.ylctText)
-                .frame(maxWidth: .infinity, minHeight: 150, alignment: .topLeading).textSelection(.enabled)
-            if let error = app.speech.errorText { Text(error).font(.subheadline).foregroundStyle(Color.ylctDanger) }
-        }.ylctCard(padding: 20)
-    }
-    private var listeningControl: some View {
-        PrimaryButton(title: requesting ? "正在检查权限…" : app.speech.isRecording ? "停止转写" : "开始面对面转写", systemImage: app.speech.isRecording ? "stop.fill" : "mic.fill") {
-            if app.speech.isRecording { app.speech.stop(); return }
-            listeningTask?.cancel()
-            listeningTask = Task {
-                requesting = true
-                defer { requesting = false }
-                app.injection.stopSpeaking()
-                if !app.speech.authorized { await app.speech.requestAuthorization() }
-                guard !Task.isCancelled, listeningMode else { return }
-                app.speech.start()
-            }
-        }.disabled(requesting || app.injection.callActive).padding(16).background(.regularMaterial)
-    }
     private var callStatus: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
@@ -208,7 +183,275 @@ struct DialogueView: View {
                     .font(.subheadline.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
             }
             Text(app.injection.statusText).font(.caption).foregroundStyle(Color.ylctTextSecondary)
-            if app.injection.callActive { Text("通话期间请用「帮我说」；现场转写暂不可用。").font(.caption).foregroundStyle(Color.ylctTextSecondary) }
+            if app.injection.callActive { Text("通话期间请用「快捷播报」；现场转写暂不可用。").font(.caption).foregroundStyle(Color.ylctTextSecondary) }
         }.ylctCard(radius: 20, padding: 16)
+    }
+}
+
+private struct PresentedMessage: Identifiable {
+    let id = UUID()
+    let text: String
+}
+
+private struct FaceToFaceView: View {
+    @EnvironmentObject private var app: AppState
+    @Environment(\.dynamicTypeSize) private var typeSize
+        @State private var confirmClear = false
+    @State private var showHelp = false
+    @State private var showPartnerInput = false
+    @State private var presentedMessage: PresentedMessage?
+    @State private var followsLatest = true
+    @State private var quickRepliesExpanded = false
+    @FocusState private var editing: Bool
+    private var conversation: FaceToFaceConversation { app.conversation }
+    private var draft: Binding<String> { Binding(get: { conversation.log.draft }, set: { conversation.log.draft = $0 }) }
+    private var cleanDraft: String { conversation.log.draft.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var quickReplies: [String] {
+        var replies = ["请再说一遍，慢一点，谢谢。", "请稍等，我正在打字。", "好的，谢谢！"]
+        if app.mode == .pickup, !app.pickup.code.isEmpty {
+            let spokenCode = app.pickup.code.map(String.init).joined(separator: " ")
+            replies.insert("您好，我来取餐，取餐码是 \(spokenCode)。", at: 0)
+        }
+        return replies
+    }
+    private var busy: Bool { app.injection.playback.phase.isBusy }
+    private var status: String {
+        if app.injection.callActive { return "通话中 · 现场转写暂停" }
+        if conversation.requesting { return "正在检查麦克风权限" }
+        if busy { return "\(app.injection.playback.phase.label) · 麦克风暂停" }
+        if app.speech.isRecording { return "正在听对方说 · 实时转写" }
+        if conversation.listening.requested { return "正在接回麦克风" }
+        return "麦克风已暂停"
+    }
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Label(status, systemImage: app.speech.isRecording ? "mic.fill" : busy ? "speaker.wave.2.fill" : "mic.slash.fill")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(app.speech.isRecording ? Color.ylctMint : Color.ylctTextSecondary)
+                    .accessibilityAddTraits(.updatesFrequently)
+                Spacer(minLength: 0)
+                if editing, app.speech.isRecording || busy {
+                    Button(busy ? "停止" : "暂停") { conversation.stopAll() }
+                        .font(.subheadline.weight(.semibold)).frame(minWidth: 44, minHeight: 44)
+                }
+                Menu {
+                    Button("使用说明", systemImage: "questionmark.circle") { showHelp = true }
+                    Button("清空本次对话", systemImage: "trash", role: .destructive) { confirmClear = true }
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.title3).frame(width: 44, height: 44)
+                }.accessibilityLabel("对话设置")
+            }.padding(.horizontal, 20)
+            if !conversation.notice.isEmpty || !app.injection.outputNotice.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !conversation.notice.isEmpty { Text(conversation.notice) }
+                    if !app.injection.outputNotice.isEmpty { Text(app.injection.outputNotice) }
+                    if app.speech.needsSettings, !conversation.notice.isEmpty {
+                        Button("打开设置，允许麦克风与语音识别") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                        }.frame(minHeight: 44)
+                    }
+                }.font(.subheadline).foregroundStyle(Color.ylctDanger).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20).padding(.bottom, 10)
+            }
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 20) {
+                        if conversation.log.messages.isEmpty { introduction }
+                        ForEach(conversation.log.messages) { message in messageBubble(message) }
+                        if app.speech.isRecording {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Label("对方 · 正在说", systemImage: "waveform").font(.caption.weight(.semibold)).foregroundStyle(Color.ylctMint)
+                                Text(app.speech.transcript.isEmpty ? "请对方靠近手机，说话会显示在这里…" : app.speech.transcript)
+                                    .font(.title3).foregroundStyle(app.speech.transcript.isEmpty ? Color.ylctTextSecondary : Color.ylctText)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }.ylctCard(radius: 20, padding: 16)
+                        }
+                        Color.clear.frame(height: 1).id("conversation-bottom")
+                    }.padding(20)
+                }.scrollDismissesKeyboard(.interactively)
+                    .simultaneousGesture(DragGesture().onChanged { _ in followsLatest = false })
+                    .onChange(of: conversation.log.messages.count) { _, _ in if followsLatest { proxy.scrollTo("conversation-bottom", anchor: .bottom) } }
+                    .onChange(of: app.speech.transcript) { _, _ in if followsLatest { proxy.scrollTo("conversation-bottom", anchor: .bottom) } }
+                    .onChange(of: editing) { _, value in if value { followsLatest = true; proxy.scrollTo("conversation-bottom", anchor: .bottom) } }
+                    .overlay(alignment: .bottomTrailing) {
+                        if !followsLatest {
+                            Button { followsLatest = true; proxy.scrollTo("conversation-bottom", anchor: .bottom) } label: {
+                                Label("查看最新", systemImage: "arrow.down").font(.subheadline.weight(.semibold)).padding(12).background(.regularMaterial, in: Capsule())
+                            }.padding(16)
+                        }
+                    }
+            }
+        }.safeAreaInset(edge: .bottom, spacing: 0) { conversationComposer }
+            .confirmationDialog("清空消息和未发送的草稿？", isPresented: $confirmClear, titleVisibility: .visible) {
+                Button("清空本次对话", role: .destructive) { conversation.clear() }
+            } message: { Text("清空后无法恢复。关闭页面仍保留对话；清空或应用进程结束后移除。") }
+            .sheet(isPresented: $showPartnerInput, onDismiss: { conversation.setVisible(true) }) {
+                PartnerInputView(text: Binding(get: { conversation.partnerDraft }, set: { conversation.partnerDraft = $0 })) { text in conversation.addTypedResponse(text) }
+            }
+            .fullScreenCover(item: $presentedMessage, onDismiss: { conversation.setVisible(true) }) { message in
+                MessageDisplayView(text: message.text)
+            }
+            .alert("面对面沟通说明", isPresented: $showHelp) { Button("知道了", role: .cancel) {} } message: {
+                Text("点「开始听」后，对方的话实时转成文字。输入回复点「播报」，麦克风会暂停；播完后继续听。\n\n播报结束不等于对方听清，请当面确认。转写可能有误，门牌、金额、取餐码请再次核对。\n\n本次消息只留在内存，不保存录音。设备支持时使用本机识别，否则由系统语音服务处理。面对面回复使用本机语音。")
+            }
+            .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("收起键盘") { editing = false } } }
+            .onAppear { app.injection.refreshOutputNotice() }
+    }
+    private var introduction: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 12) {
+                Image(systemName: "bubble.left.and.bubble.right.fill").font(.title).foregroundStyle(Color.ylctBlue)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("你打字，我来说").font(.title2.bold()).foregroundStyle(Color.ylctText)
+                    Text("对方的话，也能看得见").font(.subheadline).foregroundStyle(Color.ylctTextSecondary)
+                }
+            }
+            Divider()
+            Label("点「开始听」，把手机靠近对方", systemImage: "mic")
+            Label("看到文字后，在下方输入回复", systemImage: "keyboard")
+            Label("点「播报」，若已开始听则自动接着听", systemImage: "arrow.triangle.2.circlepath")
+            Button { send("我是听障骑手，请用文字沟通") } label: {
+                Label("先介绍自己", systemImage: "speaker.wave.2").font(.headline).frame(maxWidth: .infinity, minHeight: 48)
+                    .background(Color.ylctBlue.opacity(0.10), in: RoundedRectangle(cornerRadius: 14))
+            }
+            Text("现场沟通使用 · 不读取电话另一端的声音")
+                .font(.caption).foregroundStyle(Color.ylctTextSecondary)
+        }.font(.subheadline).foregroundStyle(Color.ylctText).ylctCard()
+    }
+    private func messageBubble(_ message: ConversationMessage) -> some View {
+        let own = message.speaker == .me
+        return HStack(alignment: .top, spacing: 20) {
+            if own { Spacer(minLength: typeSize.isAccessibilitySize ? 0 : 24) }
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Label(own ? "我" : message.isTranscribed ? "对方 · 转写" : "对方 · 打字", systemImage: own ? "keyboard" : "text.bubble")
+                    Spacer()
+                    Text(message.date, style: .time)
+                }.font(.caption.weight(.semibold)).foregroundStyle(own ? Color.ylctBlue : Color.ylctTextSecondary)
+                Text(message.text).font(.title3.weight(.medium)).foregroundStyle(Color.ylctText).textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                if own {
+                    Label(message.playback.label, systemImage: message.playback == .completed ? "checkmark.circle" : message.playback == .playing ? "waveform" : "speaker.wave.2")
+                        .font(.caption.weight(.medium)).foregroundStyle(message.playback == .failed ? Color.ylctDanger : Color.ylctTextSecondary)
+                } else if message.isTranscribed {
+                    Text("请核对人名、数字和地址").font(.caption).foregroundStyle(Color.ylctTextSecondary)
+                }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 18) { messageActions(message) }
+                    VStack(alignment: .leading, spacing: 0) { messageActions(message) }
+                }
+            }.font(.subheadline.weight(.semibold)).padding(16).background(own ? Color.ylctBlue.opacity(0.09) : Color.ylctSurface, in: RoundedRectangle(cornerRadius: 20))
+                .overlay { RoundedRectangle(cornerRadius: 20).stroke(own ? Color.ylctBlue.opacity(0.25) : Color.ylctStroke, lineWidth: 1) }
+            if !own { Spacer(minLength: typeSize.isAccessibilitySize ? 0 : 24) }
+        }
+    }
+    @ViewBuilder private func messageActions(_ message: ConversationMessage) -> some View {
+        if message.speaker == .me {
+            Button { followsLatest = true; conversation.playMessage(message.id) } label: { Label("重播", systemImage: "arrow.clockwise") }
+                .disabled(busy || app.injection.callActive).frame(minHeight: 44)
+        }
+        Button { display(message.text) } label: { Label("放大", systemImage: "arrow.up.left.and.arrow.down.right") }.frame(minHeight: 44)
+        Menu {
+            Button("复制文字", systemImage: "doc.on.doc") { UIPasteboard.general.string = message.text }
+            Button(message.speaker == .me ? "编辑后再说" : "引用到回复", systemImage: "square.and.pencil") {
+                conversation.log.draft = message.text; editing = true
+            }.disabled(!cleanDraft.isEmpty)
+        } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44) }.accessibilityLabel("这条消息的更多操作")
+    }
+    private var conversationComposer: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !editing {
+            HStack(spacing: 12) {
+                Button {
+                    editing = false
+                    if conversation.listening.requested || app.speech.isRecording { conversation.pause() }
+                    else { conversation.startListening() }
+                } label: {
+                    Label(conversation.requesting ? "检查权限中" : app.speech.isRecording || conversation.listening.requested ? "暂停听" : conversation.log.messages.isEmpty ? "开始听" : "继续听",
+                          systemImage: app.speech.isRecording || conversation.listening.requested ? "pause.fill" : "mic.fill")
+                        .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46)
+                        .background(Color.ylctMint.opacity(0.12), in: RoundedRectangle(cornerRadius: 13))
+                }.foregroundStyle(Color.ylctMint).disabled(conversation.requesting || busy || app.injection.callActive)
+                    .accessibilityIdentifier("conversation.listen")
+                if busy {
+                    Button { conversation.stopAll() } label: {
+                        Label("停止播报", systemImage: "stop.fill").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46)
+                    }.foregroundStyle(Color.ylctDanger)
+                } else {
+                    Button {
+                        conversation.stopAll(); conversation.setVisible(false); editing = false; showPartnerInput = true
+                    } label: {
+                        Label("请对方打字", systemImage: "person.crop.rectangle").font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 46)
+                    }
+                }
+            }
+            }
+            if !editing {
+                DisclosureGroup("常用回复", isExpanded: $quickRepliesExpanded) {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(quickReplies, id: \.self) { text in
+                                Button { send(text) } label: {
+                                    Text(text).font(.subheadline).padding(.horizontal, 12).frame(minHeight: 44)
+                                        .background(Color.ylctSurfaceSoft, in: Capsule())
+                                }.disabled(busy || app.injection.callActive)
+                            }
+                        }
+                    }.padding(.top, 4)
+                }.font(.subheadline).tint(.ylctBlue)
+            }
+            HStack(alignment: .bottom, spacing: 10) {
+                TextField("输入回复，让对方听见…", text: draft, axis: .vertical)
+                    .lineLimit(1...(typeSize.isAccessibilitySize ? 2 : 4)).font(.body).padding(13).foregroundStyle(Color.ylctText)
+                    .background(Color.ylctField, in: RoundedRectangle(cornerRadius: 15)).focused($editing)
+                    .accessibilityLabel("输入回复").accessibilityIdentifier("conversation.draft")
+                Button { let text = cleanDraft; editing = false; followsLatest = true; conversation.send(text, clearDraft: true) } label: {
+                    VStack(spacing: 3) { Image(systemName: "speaker.wave.2.fill"); Text("播报").font(.caption.weight(.semibold)) }
+                        .foregroundStyle(.white).frame(width: 60, height: 56).background(Color.ylctAction, in: RoundedRectangle(cornerRadius: 15))
+                }.disabled(cleanDraft.isEmpty || busy || app.injection.callActive).opacity(cleanDraft.isEmpty || busy ? 0.45 : 1)
+                    .accessibilityLabel("发送并播报回复").accessibilityIdentifier("conversation.send")
+            }
+            if !cleanDraft.isEmpty {
+                Button { display(cleanDraft) } label: { Label("不出声，放大给对方看", systemImage: "textformat.size").font(.subheadline).frame(minHeight: 44) }
+            } else {
+                Text(conversation.listening.requested ? "播报时暂停听，播完继续 · 请确认对方听清" : "本机播报 · 对话仅暂存，结束后请清空")
+                    .font(.caption2).foregroundStyle(Color.ylctTextSecondary)
+            }
+        }.padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 10).background(.regularMaterial)
+    }
+    private func send(_ text: String) {
+        followsLatest = true
+        conversation.send(text)
+    }
+    private func display(_ text: String) {
+        editing = false
+        conversation.stopAll()
+        conversation.setVisible(false)
+        presentedMessage = PresentedMessage(text: text)
+    }
+}
+
+private struct PartnerInputView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var text: String
+    @FocusState private var editing: Bool
+    let send: (String) -> Void
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    Label("请直接打字回复我", systemImage: "keyboard").font(.title2.bold()).foregroundStyle(Color.ylctText)
+                    Text("写好后点「交给我」，我就能看到你的回复。点返回会暂存还没写完的文字。")
+                        .font(.body).foregroundStyle(Color.ylctTextSecondary)
+                    TextField("请输入你想说的话…", text: $text, axis: .vertical).lineLimit(4...10).font(.title3)
+                        .padding(18).background(Color.ylctSurface, in: RoundedRectangle(cornerRadius: 20)).focused($editing)
+                        .accessibilityIdentifier("conversation.partner-draft")
+                    PrimaryButton(title: "交给我", systemImage: "checkmark.bubble") { send(text); dismiss() }
+                        .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }.padding(24)
+            }.background(YLCTBackground()).navigationTitle("文字沟通").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button("返回") { dismiss() } } }
+                .interactiveDismissDisabled(!text.isEmpty)
+        }.tint(.ylctBlue)
     }
 }

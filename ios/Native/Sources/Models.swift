@@ -363,3 +363,76 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
         status = "定位失败"
     }
 }
+
+// Ephemeral conversation state: no disk or cloud history. Audio attempts have their
+// own identity so a delayed completion can never complete a newer replay.
+enum PlaybackPhase: String {
+    case idle, preparing, playing, completed, stopped, failed
+    var isBusy: Bool { self == .preparing || self == .playing }
+    var label: String {
+        switch self {
+        case .idle: "尚未播报"
+        case .preparing: "正在准备声音"
+        case .playing: "正在播报"
+        case .completed: "播报结束"
+        case .stopped: "已停止 · 可重播"
+        case .failed: "未能播报 · 可重试"
+        }
+    }
+}
+struct PlaybackSnapshot: Equatable {
+    var id: UUID?
+    var phase: PlaybackPhase = .idle
+}
+struct ConversationMessage: Identifiable, Equatable {
+    enum Speaker { case other, me }
+    let id: UUID
+    let speaker: Speaker
+    let text: String
+    let date: Date
+    var isTranscribed = false
+    var playbackID: UUID?
+    var playback: PlaybackPhase = .idle
+}
+struct ConversationLog {
+    private(set) var messages: [ConversationMessage] = []
+    var draft = ""
+    private var committedSegments: Set<UUID> = []
+
+    mutating func receive(_ text: String, segmentID: UUID, typed: Bool = false, now: Date = Date()) {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty, committedSegments.insert(segmentID).inserted else { return }
+        messages.append(ConversationMessage(id: segmentID, speaker: .other, text: clean, date: now, isTranscribed: !typed))
+    }
+    @discardableResult mutating func send(_ text: String, now: Date = Date()) -> UUID? {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return nil }
+        let id = UUID()
+        messages.append(ConversationMessage(id: id, speaker: .me, text: clean, date: now))
+        return id
+    }
+    mutating func beginPlayback(messageID: UUID, attemptID: UUID) {
+        guard let index = messages.firstIndex(where: { $0.id == messageID && $0.speaker == .me }) else { return }
+        messages[index].playbackID = attemptID
+        messages[index].playback = .preparing
+    }
+    mutating func updatePlayback(_ snapshot: PlaybackSnapshot) {
+        guard let id = snapshot.id,
+              let index = messages.firstIndex(where: { $0.playbackID == id }),
+              messages[index].playback.isBusy else { return }
+        messages[index].playback = snapshot.phase
+    }
+    mutating func clear() { self = ConversationLog() }
+}
+
+// Explicit user intent plus lifecycle gate. Resuming never depends on a guessed
+// audio duration; only the current playback delegate can release the audio turn.
+struct ConversationListeningGate {
+    var requested = false
+    var visible = false
+    var foreground = true
+    var callActive = false
+    var playbackBusy = false
+    var canListen: Bool { requested && visible && foreground && !callActive && !playbackBusy }
+    mutating func suspend() { requested = false }
+}

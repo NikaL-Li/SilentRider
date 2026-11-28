@@ -30,7 +30,7 @@ struct SignView: View {
                 Text("请用文字和我沟通\n谢谢你的理解")
                     .font(.system(.title2, design: .rounded, weight: .semibold)).foregroundStyle(.white.opacity(0.88)).lineSpacing(8)
                 Spacer(minLength: 12)
-                if !app.pickup.code.isEmpty {
+                if app.mode == .pickup, !app.pickup.code.isEmpty {
                     Picker("展示内容", selection: $showPickup) {
                         Text("身份说明").tag(false)
                         Text("取餐码").tag(true)
@@ -42,5 +42,31 @@ struct SignView: View {
         .statusBarHidden(true)
         .onAppear { previousIdleDisabled = UIApplication.shared.isIdleTimerDisabled; UIApplication.shared.isIdleTimerDisabled = true }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = previousIdleDisabled }
+    }
+}
+
+struct MessageDisplayView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var previousIdleDisabled = false
+    let text: String
+    var body: some View {
+        ZStack {
+            Color(hex: 0x07121F).ignoresSafeArea()
+            VStack(spacing: 20) {
+                HStack {
+                    Label("我想说", systemImage: "text.bubble.fill").font(.headline).foregroundStyle(Color(hex: 0x9AC4FF))
+                    Spacer()
+                    Button("返回对话") { dismiss() }.font(.headline).foregroundStyle(.white).frame(minHeight: 48)
+                }
+                ScrollView {
+                    Text(text).font(.system(.largeTitle, design: .rounded, weight: .semibold))
+                        .lineSpacing(12).foregroundStyle(.white).frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 32).textSelection(.enabled)
+                }
+                Text("保持亮屏 · 长文字可向上滑动").font(.caption).foregroundStyle(.white.opacity(0.7))
+            }.padding(26)
+        }.statusBarHidden(true)
+            .onAppear { previousIdleDisabled = UIApplication.shared.isIdleTimerDisabled; UIApplication.shared.isIdleTimerDisabled = true }
+            .onDisappear { UIApplication.shared.isIdleTimerDisabled = previousIdleDisabled }
     }
 }

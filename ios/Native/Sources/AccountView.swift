@@ -95,7 +95,7 @@ struct AccountView: View {
     private var about: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text("让每一次沟通更容易").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ylctText)
-            Text("常用语离线播放；自定义文字播报、截图识别和天气需要联网。面对面转写可能使用系统在线语音识别。送餐记录仅保存在本机，暂未接入账号同步。")
+            Text("常用语和面对面文字回复使用本机声音；快捷播报的自然声音、截图识别和天气需要联网。转写优先使用本机识别，不支持时由系统语音服务处理。对话仅暂存，结束后请清空；送餐记录保存在本机，暂未接入账号同步。")
                 .font(.caption).foregroundStyle(Color.ylctTextSecondary).fixedSize(horizontal: false, vertical: true)
         }.ylctCard(padding: 18)
     }
