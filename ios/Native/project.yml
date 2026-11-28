@@ -1,0 +1,50 @@
+name: YLCTNative
+options:
+  bundleIdPrefix: com.ylct
+  deploymentTarget:
+    iOS: "18.2"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  YLCTNative:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+        excludes:
+          - Info.plist
+          - Resources
+      - path: Sources/Resources
+        excludes:
+          - AppIcon.icon
+        buildPhase: resources
+      - path: Sources/Resources/AppIcon.icon
+        type: file
+        buildPhase: resources
+    info:
+      path: Sources/Info.plist
+      properties:
+        CFBundleDisplayName: "译路畅通"
+        CFBundleName: "译路畅通"
+        LSRequiresIPhoneOS: true
+        UIRequiresFullScreen: true
+        UILaunchStoryboardName: RiderLaunch
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIBackgroundModes:
+          - audio
+        NSMicrophoneUsageDescription: "用于语音输入、通话语音注入和免提播报。"
+        NSSpeechRecognitionUsageDescription: "用于把顾客/商家说的话转成文字，显示在对话页。"
+        NSPhotoLibraryUsageDescription: "用于选择订单截图并识别地址、尾号和取餐码。"
+        NSCameraUsageDescription: "用于拍摄订单小票并识别取餐信息。"
+        NSLocationWhenInUseUsageDescription: "用于显示当前城市天气和跑单建议。"
+        NSMicrophoneInjectionUsageDescription: "用于在通话中注入合成语音，帮助听障骑手与商家、顾客沟通。"
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        PRODUCT_BUNDLE_IDENTIFIER: com.ylct.callphase1
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        IPHONEOS_DEPLOYMENT_TARGET: "18.2"

@@ -1,164 +1,48 @@
-# 译路畅通
+# 译路畅通 · SilentRider
 
-> **译路畅通（英文代号 SilentRider）是为听障配送骑手打造的无障碍沟通工具。**
-> 内置取餐、送餐场景预设话术，支持文字转语音、大字举牌展示，帮助骑手无需通话，和商家、顾客顺畅沟通。
+译路畅通是为听障配送骑手做的沟通工具。骑手从相册选一张订单截图，取餐页得到店名和取餐码，送餐页得到目的地和备注；到了现场，可以把对方说的话转成文字，也可以打字让手机说出来。
 
-[![Python](https://img.shields.io/badge/Python-3.10-3776AB)](https://www.python.org/)
-[![PWA](https://img.shields.io/badge/PWA-offline%20ready-5A0FC8?logo=pwa&logoColor=white)](https://web.dev/progressive-web-apps/)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+**[看 74 秒 iPhone 功能演示](docs/ios/media/demo.mp4)** · **[打开 iOS 工程](ios/Native)** · **[体验网页版](https://ylct.lzc2006.cn/)** · **[看完整开发迭代](docs/开发历程.md)** · **[版本发布](https://github.com/NikaL-Li/SilentRider/releases)**
 
-**在线体验** · [https://ylct.lzc2006.cn/](https://ylct.lzc2006.cn/)  
-**备用入口** · [https://ylct.lzc2006.cn:8443/](https://ylct.lzc2006.cn:8443/)
+| iPhone 首页 | 同一张截图：取餐 | 同一张截图：送餐 |
+|:--:|:--:|:--:|
+| <img src="docs/ios/media/home.jpg" width="230" alt="海岸壁纸首页，下方是面对面沟通和取送餐入口"> | <img src="docs/ios/media/pickup.jpg" width="230" alt="星河咖啡店的取餐码 A123 和商家地址"> | <img src="docs/ios/media/delivery.jpg" width="230" alt="云帆公寓 A 栋 15 楼，四位尾号不可拨打"> |
 
-**完整文档** · [项目介绍与使用说明](docs/项目介绍与使用说明.md)
+## 从一张订单截图开始
 
-![译路畅通 首页](docs/screenshots/home.jpg)
+1. **识别一次，填好两页。** 在「我要取餐」或「我要送餐」选图；同一单有两站时同时回填。识别出多单先选单，当前表单已有内容时先确认替换。地址、取餐码、电话尾号分别保存。
+2. **带着订单去沟通。** 送餐页能核对地图搜索地址，完整号码确认后可拨；只有尾号就禁用电话按钮。进入电话沟通本身不会拨号或播音。首页「开始沟通」始终是独立的面对面入口。
+3. **选择最合适的表达方式。** 面对面时可以开麦看转写、请对方在屏幕上打字，或自己输入让手机立即朗读。需要安静时，输入的同一句话可以直接变成大字牌。播放状态和结束提示都看得见。
+4. **让高频回复离线可用。** App 自带 10 条回复、20 份男女声音频。自己添加一句话时生成并保存两份 MiMo 音频，添加成功不自动播放；预设与自定义可以放在一起排序。
+5. **电话辅助分两边。** 骑手说给对方听，使用兼容通话中的系统音频注入，状态条可展开核对；骑手看对方的话，使用 iPhone 系统实时字幕，App 内有四步图解。App 不录取对方的蜂窝通话音频。
 
----
+想自己复现？从相册导入这张[虚构演示订单](docs/ios/media/demo-order.jpg)，对照[验收步骤和预期字段](docs/ios/acceptance.md)。
 
-## 为什么做译路畅通
+## 两个客户端如何分工
 
-配送骑手每天要打几十个电话：确认楼栋、找门禁、请人按电梯、解释“我是听障骑手”。
-对听障骑手来说，电话不是沟通，而是障碍。
-
-译路畅通把这件事拆成三步：
-
-1. **听对方说**：语音识别转成大字；
-2. **替我说**：点一句预设话术，TTS 念给对方听；
-3. **举牌**：说不清时，直接把手机屏幕举给对方看。
-
-不需要通话，不需要打字，也不要求顾客理解手语。
-
----
-
-## 功能
-
-| 能力 | 说明 |
-|---|---|
-| 听对方说 | Web Speech API 实时转写，对方的话变成大字 |
-| 替我说 | 取餐/送餐场景话术，点击播放；可切男/女声 |
-| 大字牌 | 全屏高对比大字，适合门禁、前台、电梯场景 |
-| 地址 | 小区/楼栋/房号/楼层；历史地址自动补全 |
-| 取餐 | 商家、取货地址、手机尾号、取餐码 |
-| 截图识别 | 订单截图 → OCR → 自动解析取货/送货地址 |
-| 双地址 | 上面取货、下面送货；多单只取最上面一单 |
-| 记录 | 今日、近 7 天、本月、今年；近 30 天每日记录 |
-| 天气/壁纸 | 高德定位 + 天气；每天 5 张城市壁纸轮播 |
-| 电话 | 免提外放、音量增强；服务器外呼接口预留 |
-| PWA | 可添加到主屏幕，弱网/离线可用 |
-| 多用户 | 未登录可用；登录后订单/地址簿云同步 |
-
-## 技术架构
-
-```text
-浏览器 / PWA
-   │ HTTPS
-   ▼
-Cloudflare ──► Tunnel ──► Python stdlib server
-                              ├── SQLite（用户/订单/地址簿）
-                              ├── 高德 Web 服务（定位/天气）
-                              ├── 腾讯云 OCR
-                              ├── 本地 Tesseract（兜底）
-                              └── Bing 图片代理（城市壁纸）
-```
-
-- 前端保持**单文件、无构建步骤**，方便弱网/离线分发；
-- 后端只用 **Python 标准库**，降低部署门槛；
-- 外部服务全部经服务端代理，Key 不出现在前端；
-- OCR 云服务失败时自动回退本地 Tesseract。
-
-## 快速开始
-
-```bash
-# 1. 配置服务端 Key（不提交到仓库）
-export AMAP_KEY='高德 Web服务 Key'
-export TENCENT_SECRET_ID='腾讯云 SecretId'
-export TENCENT_SECRET_KEY='腾讯云 SecretKey'
-export MIMO_API_KEY='MiMo TTS Key'      # 可选
-python3 server.py
-
-# 2. 打开
-# http://127.0.0.1:8818
-```
-
-Windows 可双击 `启动译路畅通.bat`。
-
-### OCR 可选依赖
-
-```bash
-sudo apt-get install -y tesseract-ocr tesseract-ocr-chi-sim python3-pil
-```
-
-不安装也能运行：腾讯云 OCR 优先，失败后回退浏览器语音/本地能力。
-
-## 目录结构
-
-```text
-index.html                单文件前端
-server.py                 Python 后端（认证/记录/地址簿/天气/OCR/壁纸）
-manifest.json             PWA
-sw.js                     Service Worker
-deploy/                   systemd / Nginx / 环境变量示例
-docs/                     部署记录、电话方案、开发历程、截图
-ocr-service/              可选：独立 RapidOCR 服务
-tests/test_api.py          API 回归测试
-.github/                  Issue/PR 模板、测试 workflow
-```
-
-## 版本与协作者
-
-| 版本 | 协作者 | 主要工作 |
+| | Web / PWA | iPhone 原生 App |
 |---|---|---|
-| `v0.1.0` | 焦龙心 · [@hejioxue](https://github.com/hejioxue) | 初始「传声」原型：语音识别、话术、TTS、大字牌、演示 |
-| `v0.1.2` | 邹昊龙 · [@IREXS-JPG](https://github.com/IREXS-JPG) | 模型接入与音色选型、数字读法规则（多轮迭代）、男/女声切换、端口占用修复 |
-| `v0.1.3` | 黎智诚 · [@NikaL-Li](https://github.com/NikaL-Li) | 接手初版，整体改进/优化/debug；产品化、登录/云同步、订单/地址簿、高德/壁纸、OCR、双地址、云服务器部署、网络与公网映射 |
-| `v1.0.0` | 焦龙心、邹昊龙、黎智诚 | 合并、文档、音频竞态修复、UI 收敛、正式发布 |
+| 运行 | 浏览器直接打开，可添加到主屏幕 | SwiftUI 原生页面；用 Xcode 运行 |
+| 截图 | 服务端识别，历史版本多单取首单 | 服务端 OCR + 设备 Vision 回退；识别到多单可选择 |
+| 语音 | 浏览器能力及服务端合成，兼容性随浏览器变化 | 临时文字走系统语音；固定回复读本地音频；支持系统通话注入 |
+| 记录 | 登录后支持订单和地址簿云同步 | 确认送达后在本机记单，可撤销；不把本机记录描述为云同步 |
+| 入口 | [Web 使用与部署](docs/项目介绍与使用说明.md) | [构建与运行](ios/Native/README.md) |
 
-完整说明见 [项目介绍与使用说明](docs/项目介绍与使用说明.md)、[CHANGELOG.md](CHANGELOG.md)、[AUTHORS.md](AUTHORS.md)、[开发历程](docs/开发历程.md)。
+## 版本怎么一路走到现在
 
-## 测试
+| 版本 / 阶段 | 交付了什么 |
+|---|---|
+| [Web v0.1.0](https://github.com/NikaL-Li/SilentRider/releases/tag/v0.1.0) · 传声 | @hejioxue 完成单文件原型：识别对方语音、点话术播报、全屏举牌。 |
+| [Web v0.1.2](https://github.com/NikaL-Li/SilentRider/releases/tag/v0.1.2) · 模型与声音 | @IREXS-JPG 接入 TTS，调整取餐码和手机号读法，支持男女声。 |
+| [Web v0.1.3](https://github.com/NikaL-Li/SilentRider/releases/tag/v0.1.3) · 跑单工具 | @NikaL-Li 接入订单、账户、天气和 OCR，把取送地址和公网部署串起来。 |
+| [Web v1.0.0](https://github.com/NikaL-Li/SilentRider/releases/tag/v1.0.0) · 网页正式版 | 三人合并版本；解决连点时声音叠播，完善首页、订单统计和交付文档。 |
+| iOS 1.0 · 原生开发阶段 ①–③ | 从通话能力验证迁移到 SwiftUI；分开首页与订单入口；面对面支持双向文字与语音。 |
+| iOS 1.0 · 原生开发阶段 ④–⑥ | 离线双声回复、可视播放、首页与字幕图解，最后打通订单截图双页回填。 |
 
-```bash
-python3 tests/test_api.py
-# 通过 48 项
-```
+原生工程版本为 **1.0（build 1）**。①–⑥是同一版本内的工程里程碑。每阶段的原问题、改动、源码和验收方式都在[开发迭代详解](docs/ios/iterations.md)；网页版本和团队署名见[历史记录](CHANGELOG.md)与[贡献者](AUTHORS.md)。
 
-GitHub Actions 可手动触发；当前账号 billing 受限时以本地测试为准。
+## 运行与参与
 
-## 部署
-
-- [Ubuntu 部署](docs/Ubuntu部署.md)
-- [线上部署记录](docs/部署记录-117.72.107.56.md)
-- [电话播报方案](docs/电话播报方案.md)
-
-生产环境建议：HTTPS、反向代理、登录限流、上传大小限制、最小权限云账号。
-
-## 安全与隐私
-
-- `.env`、Key、OCR Token、服务器密码**永不入库**；
-- 截图含手机号/地址，云 OCR 会把图片发送给服务商；
-- 上线需准备隐私说明，并允许用户选择本地 OCR；
-- 公开部署建议开启 `HttpOnly` Cookie、CSRF 防护、登录限流。
-
-## Roadmap
-
-见 [ROADMAP.md](ROADMAP.md)：
-- 语音播放状态/停止按钮
-- OCR 结果确认页
-- 大字牌字号/横屏
-- 账号级城市偏好、记录导出
-
-## 参与贡献
-
-- [贡献指南](CONTRIBUTING.md)
-- [安全问题](SECURITY.md)
-- `.github/ISSUE_TEMPLATE`、`.github/pull_request_template.md`
-- 分支：`feat/*`、`fix/*`，通过 Pull Request 合并
-
-## License
-
-[MIT](LICENSE) © 2026 SilentRider contributors
-
----
-
-**译路畅通 · 让听障骑手少一通电话，多一份确定性。**
+- **iOS：** 在 Mac 上打开 `ios/Native/YLCTNative.xcodeproj`，选择 iPhone 模拟器运行。日常演示无需签名或拨真实电话。[真机、在线依赖及测试说明](ios/Native/README.md)
+- **Web：** 在仓库根目录运行 `python3 server.py`，打开 `http://127.0.0.1:8818`。云 OCR、天气、MiMo 需要在服务端配置相应密钥；见[环境配置示例](deploy/ylct.env.example)和[部署手册](docs/Ubuntu部署.md)。
+- **维护：** [贡献指南](CONTRIBUTING.md) · [路线图](ROADMAP.md) · [安全反馈](SECURITY.md) · [MIT 代码许可](LICENSE)。首页青岛照片[摄影署名](ios/Native/README.md#图片署名)。

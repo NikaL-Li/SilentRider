@@ -20,3 +20,13 @@ ocr-service/__pycache__/
 # 本地发布包/截图
 *.zip
 docs/screenshots/*.local.*
+
+# Xcode local settings, generated checks and signing files
+**/DerivedData*/
+**/xcuserdata/
+*.xcuserstate
+*.xcresult/
+*.ipa
+*.mobileprovision
+*.p12
+ios/Native/UITesting.xcodeproj/

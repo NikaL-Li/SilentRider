@@ -1,0 +1,40 @@
+{
+  "fill": {
+    "automatic-gradient": "extended-srgb:0.042,0.370,0.94,1.000"
+  },
+  "groups": [
+    {
+      "layers": [
+        {
+          "image-name": "弯道.svg",
+          "name": "弯道"
+        }
+      ],
+      "name": "弯道",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.12
+      },
+      "specular": true
+    },
+    {
+      "layers": [
+        {
+          "image-name": "对话.svg",
+          "name": "对话"
+        }
+      ],
+      "name": "对话",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.12
+      },
+      "specular": true
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "iOS"
+    ]
+  }
+}
