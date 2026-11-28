@@ -4,6 +4,7 @@ struct AccountView: View {
     @EnvironmentObject private var app: AppState
     @State private var showPermissions = false
     @State private var showCustomPhrases = false
+    @State private var showOnboarding = false
     @State private var confirmLogout = false
     @AppStorage("ylct.appearance") private var appearance = "system"
     var body: some View {
@@ -11,6 +12,7 @@ struct AccountView: View {
             VStack(alignment: .leading, spacing: 20) {
                 Text("我的").font(.system(.largeTitle, design: .rounded, weight: .bold)).foregroundStyle(Color.ylctText)
                 profile
+                onboardingCard
                 Button { app.conversation.stopAll(); showCustomPhrases = true } label: {
                     HStack {
                         Label("我的常用语", systemImage: "waveform.badge.plus").font(.headline)
@@ -30,10 +32,29 @@ struct AccountView: View {
             }.padding(20)
         }.sheet(isPresented: $showCustomPhrases) { CustomPhrasesView().environmentObject(app) }
             .sheet(isPresented: $showPermissions) { PermissionsView().environmentObject(app) }
+            .fullScreenCover(isPresented: $showOnboarding) {
+                OnboardingView(isReplay: true) { showOnboarding = false }.environmentObject(app)
+            }
             .sheet(isPresented: $app.showLogin) { LoginSheet().environmentObject(app) }
             .confirmationDialog("退出当前账号？", isPresented: $confirmLogout, titleVisibility: .visible) {
                 Button("退出登录", role: .destructive) { Task { await app.logout() } }
             } message: { Text("这台手机上的送餐记录会保留。") }
+    }
+    private var onboardingCard: some View {
+        Button { showOnboarding = true } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "book.closed.fill")
+                    .font(.title2).foregroundStyle(Color.ylctBlue).frame(width: 46, height: 46)
+                    .background(Color.ylctBlue.opacity(0.09), in: RoundedRectangle(cornerRadius: 14))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("使用指南").font(.headline).foregroundStyle(Color.ylctText)
+                    Text("从面对面到电话，随时再看一遍")
+                        .font(.caption).foregroundStyle(Color.ylctTextSecondary)
+                }
+                Spacer(minLength: 0)
+                Image(systemName: "arrow.up.right").font(.subheadline.weight(.semibold)).foregroundStyle(Color.ylctBlue)
+            }.frame(minHeight: 54).ylctCard(padding: 18)
+        }.buttonStyle(PressStyle()).accessibilityIdentifier("account.onboarding")
     }
     private var profile: some View {
         VStack(alignment: .leading, spacing: 14) {

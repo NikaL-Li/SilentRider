@@ -6,6 +6,7 @@ struct RootView: View {
     @AppStorage("ylct.appearance") private var appearance = "system"
     @Environment(\.scenePhase) private var scenePhase
     @State private var showPermissions = false
+    @State private var showOnboarding = false
 
     var body: some View {
         ZStack {
@@ -39,6 +40,11 @@ struct RootView: View {
             if UserDefaults.standard.object(forKey: "ylct.appearance") == nil,
                UserDefaults.standard.object(forKey: "ylct.followSystemAppearance") as? Bool == false { appearance = "dark" }
             #if DEBUG && targetEnvironment(simulator)
+            // Only reset the guide flag on the simulator; never reset user data.
+            if CommandLine.arguments.contains("--test-first-launch") {
+                UserDefaults.standard.removeObject(forKey: "ylct.native.onboarded")
+                onboarded = false
+            }
             // Deterministic entry points for screenshot review; no seeded or saved data.
             if let index = CommandLine.arguments.firstIndex(of: "--review-screen"), CommandLine.arguments.indices.contains(index + 1) {
                 switch CommandLine.arguments[index + 1] {
@@ -49,12 +55,13 @@ struct RootView: View {
                 case "pickup": app.openPickup()
                 case "dialogue": app.openDialogue(entry: CommandLine.arguments.contains("--review-listen") ? .faceToFace : .quickSpeech)
                 case "permissions": showPermissions = true
+                case "onboarding": showOnboarding = true
                 case "sign": app.openSign()
                 default: break
                 }
-            } else if !onboarded { showPermissions = true }
+            } else if !onboarded { showOnboarding = true }
             #else
-            if !onboarded { showPermissions = true }
+            if !onboarded { showOnboarding = true }
             #endif
             await app.bootstrap()
         }
@@ -71,7 +78,13 @@ struct RootView: View {
         .sheet(isPresented: $app.showAddress, onDismiss: app.formDidDismiss) { AddressSheet().environmentObject(app) }
         .sheet(isPresented: $app.showPickup, onDismiss: app.formDidDismiss) { PickupSheet().environmentObject(app) }
         .sheet(isPresented: $app.showDialogue, onDismiss: app.dialogueDidDismiss) { DialogueView().environmentObject(app) }
-        .sheet(isPresented: $showPermissions, onDismiss: { onboarded = true }) { PermissionsView().environmentObject(app) }
+        .sheet(isPresented: $showPermissions) { PermissionsView().environmentObject(app) }
+        .fullScreenCover(isPresented: $showOnboarding) {
+            OnboardingView {
+                onboarded = true
+                showOnboarding = false
+            }.environmentObject(app)
+        }
         .fullScreenCover(isPresented: $app.showSign) { SignView().environmentObject(app) }
     }
 }

@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0D0C64F03CCB4E1AB3F2F8CF /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A34BBE7260854F7286B1D908 /* OnboardingView.swift */; };
 		0C2EB16FFD7BB03888937B97 /* preset_gate_m.wav in Resources */ = {isa = PBXBuildFile; fileRef = DECF106D3CC1F8FDD59A42F5 /* preset_gate_m.wav */; };
 		1021AE0C41A40EF22A4E7EE0 /* Sheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1185958C9DE5CCD6FEC51AB /* Sheets.swift */; };
 		1B887AC3127C74D9AD393E36 /* hero_fallback.jpg in Resources */ = {isa = PBXBuildFile; fileRef = 4EB0695D3B83B74999F8C109 /* hero_fallback.jpg */; };
@@ -45,6 +46,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		A34BBE7260854F7286B1D908 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		16470C9C1D1D78852344C206 /* PermissionsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PermissionsView.swift; sourceTree = "<group>"; };
 		17FE001E156AA08473A3A721 /* AppState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppState.swift; sourceTree = "<group>"; };
 		2866B9FB2AF208729888E58A /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
@@ -100,6 +102,7 @@
 				16470C9C1D1D78852344C206 /* PermissionsView.swift */,
 				FD50C86BFB86ABF276EB5DBF /* RecordsView.swift */,
 				F18B26EC877C77991613E82A /* RemoteImage.swift */,
+				A34BBE7260854F7286B1D908 /* OnboardingView.swift */,
 				495AC024426508FC60532A7B /* RootView.swift */,
 				A1185958C9DE5CCD6FEC51AB /* Sheets.swift */,
 				C7AD76AE6A46CF66B8FCA427 /* SignView.swift */,
@@ -257,6 +260,7 @@
 				A79BF8DC5036E26B4D4D6667 /* PermissionsView.swift in Sources */,
 				B5A0231DDE1913637E112B59 /* RecordsView.swift in Sources */,
 				E83396A6C85BED30DFDBFE39 /* RemoteImage.swift in Sources */,
+				0D0C64F03CCB4E1AB3F2F8CF /* OnboardingView.swift in Sources */,
 				2776A5C9C1BCD2D15CAAF51B /* RootView.swift in Sources */,
 				1021AE0C41A40EF22A4E7EE0 /* Sheets.swift in Sources */,
 				C7C8D8D45B8963B3E904CFAE /* SignView.swift in Sources */,

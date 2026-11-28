@@ -8,7 +8,6 @@ struct PermissionsView: View {
     @EnvironmentObject private var app: AppState
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage("ylct.native.onboarded") private var onboarded = false
     @State private var requesting = false
     var body: some View {
         NavigationStack {
@@ -56,11 +55,12 @@ struct PermissionsView: View {
                 }.padding(20)
             }.background(YLCTBackground())
                 .safeAreaInset(edge: .bottom) {
-                    PrimaryButton(title: onboarded ? "完成" : "开始使用") { finish() }
+                    PrimaryButton(title: "完成") { finish() }
+                        .accessibilityIdentifier("permissions.done")
                         .padding(16).background(.regularMaterial)
                 }
                 .navigationTitle("权限管理").navigationBarTitleDisplayMode(.inline)
-                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(onboarded ? "关闭" : "稍后设置") { finish() } } }
+                .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("关闭") { finish() } } }
         }.tint(.ylctBlue)
             .onAppear { app.speech.refreshStatus() }
             .onChange(of: scenePhase) { _, phase in if phase == .active { app.speech.refreshStatus() } }
@@ -84,5 +84,5 @@ struct PermissionsView: View {
             Text(detail).font(.subheadline).foregroundStyle(Color.ylctTextSecondary).fixedSize(horizontal: false, vertical: true)
         }
     }
-    private func finish() { onboarded = true; dismiss() }
+    private func finish() { dismiss() }
 }
